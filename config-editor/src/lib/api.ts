@@ -40,15 +40,6 @@ export async function restartDevice(path: string): Promise<void> {
   return invoke('restart_device', { path });
 }
 
-/**
- * Eject the drive and hard-reset the device so boot.py writes the new drive
- * name (a soft restart doesn't run boot.py). The drive disappears and comes
- * back under the new name; the device watcher reports both.
- */
-export async function restartDeviceWithRename(path: string): Promise<void> {
-  return invoke('restart_device_with_rename', { path });
-}
-
 export async function ejectDevice(path: string): Promise<void> {
   return invoke('eject_device', { path });
 }

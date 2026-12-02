@@ -1,6 +1,6 @@
 //! Device detection via volume mounting
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -58,24 +58,22 @@ pub(crate) fn get_volumes_path() -> PathBuf {
     }
 }
 
-/// Every mounted volume root right now, with its volume name: drive letters
-/// on Windows, the entries of `get_volumes_path()` elsewhere.
-fn list_mounts() -> Vec<(PathBuf, String)> {
+/// Every mounted volume root right now: drive letters on Windows, the
+/// entries of `get_volumes_path()` elsewhere.
+fn list_mounts() -> Vec<PathBuf> {
     #[cfg(target_os = "windows")]
-    let roots: Vec<PathBuf> = (b'A'..=b'Z')
-        .map(|letter| PathBuf::from(format!("{}:\\", letter as char)))
-        .filter(|p| p.exists())
-        .collect();
-
+    {
+        (b'A'..=b'Z')
+            .map(|letter| PathBuf::from(format!("{}:\\", letter as char)))
+            .filter(|p| p.exists())
+            .collect()
+    }
     #[cfg(not(target_os = "windows"))]
-    let roots: Vec<PathBuf> = std::fs::read_dir(get_volumes_path())
-        .map(|entries| entries.flatten().map(|e| e.path()).collect())
-        .unwrap_or_default();
-
-    roots
-        .into_iter()
-        .filter_map(|p| get_volume_name(&p).map(|name| (p, name)))
-        .collect()
+    {
+        std::fs::read_dir(get_volumes_path())
+            .map(|entries| entries.flatten().map(|e| e.path()).collect())
+            .unwrap_or_default()
+    }
 }
 
 /// Detected device info
@@ -160,20 +158,11 @@ fn check_volume(path: &Path) -> Option<DetectedDevice> {
 /// Scan for connected devices
 #[command]
 pub fn scan_devices() -> Vec<DetectedDevice> {
-    list_mounts()
-        .into_iter()
-        .filter_map(|(path, _)| check_volume(&path))
-        .collect()
+    list_mounts().iter().filter_map(|path| check_volume(path)).collect()
 }
 
 /// How often the watcher rescans the mounted volumes.
 const POLL_INTERVAL: Duration = Duration::from_secs(2);
-
-/// How many polls a newly mounted, unrecognized volume is re-checked before
-/// it's ignored until it unmounts. A custom-named device is only recognized
-/// by reading its config.json, which often isn't readable for the first
-/// second or two after the mount, so one check at mount time missed it.
-const MATCH_RETRIES: u32 = 5;
 
 /// What the watcher tells the frontend.
 #[derive(Debug, Clone)]
@@ -184,60 +173,38 @@ pub(crate) enum DeviceEvent {
 }
 
 /// Diffs successive volume listings into connect/disconnect events.
-///
-/// A volume is identified by its root path *and* its name, so a drive that
-/// comes back at the same path under a new name (a Windows drive letter
-/// after a rename) reads as disconnect + connect, same as on macOS where the
-/// path itself changes.
 #[derive(Default)]
 pub(crate) struct MountTracker {
-    /// Volumes reported to the frontend as connected devices.
-    known: HashSet<(PathBuf, String)>,
-    /// New volumes not recognized yet, with how many checks they've had.
-    pending: HashMap<(PathBuf, String), u32>,
-    /// Volumes that ran out of retries; skipped until they unmount.
-    ignored: HashSet<(PathBuf, String)>,
+    /// Volume roots reported to the frontend as connected devices.
+    known: HashSet<PathBuf>,
 }
 
 impl MountTracker {
-    /// One poll. `mounts` is every volume mounted now; `check` says whether
-    /// one is a device. Disconnects come before connects, so a device that
-    /// changed name at the same path is removed before it's added back.
-    pub(crate) fn poll<F>(&mut self, mounts: &[(PathBuf, String)], mut check: F) -> Vec<DeviceEvent>
+    /// One poll. `mounts` is every volume root mounted now; `check` says
+    /// whether one is a device. A volume that isn't one yet is checked again
+    /// on every poll: a custom-named device is only recognized by reading its
+    /// config.json, which often isn't readable for the first second or two
+    /// after the mount.
+    pub(crate) fn poll<F>(&mut self, mounts: &[PathBuf], mut check: F) -> Vec<DeviceEvent>
     where
         F: FnMut(&Path) -> Option<DetectedDevice>,
     {
-        let current: HashSet<&(PathBuf, String)> = mounts.iter().collect();
         let mut events = Vec::new();
 
-        let mut gone: Vec<(PathBuf, String)> =
-            self.known.iter().filter(|m| !current.contains(m)).cloned().collect();
+        let mut gone: Vec<PathBuf> = self.known.iter().filter(|p| !mounts.contains(p)).cloned().collect();
         gone.sort();
-        for mount in gone {
-            self.known.remove(&mount);
-            events.push(DeviceEvent::Disconnected(mount.0));
+        for path in gone {
+            self.known.remove(&path);
+            events.push(DeviceEvent::Disconnected(path));
         }
-        self.pending.retain(|m, _| current.contains(m));
-        self.ignored.retain(|m| current.contains(m));
 
-        for mount in mounts {
-            if self.known.contains(mount) || self.ignored.contains(mount) {
+        for path in mounts {
+            if self.known.contains(path) {
                 continue;
             }
-            match check(&mount.0) {
-                Some(device) => {
-                    self.pending.remove(mount);
-                    self.known.insert(mount.clone());
-                    events.push(DeviceEvent::Connected(device));
-                }
-                None => {
-                    let tries = self.pending.entry(mount.clone()).or_insert(0);
-                    *tries += 1;
-                    if *tries >= MATCH_RETRIES {
-                        self.pending.remove(mount);
-                        self.ignored.insert(mount.clone());
-                    }
-                }
+            if let Some(device) = check(path) {
+                self.known.insert(path.clone());
+                events.push(DeviceEvent::Connected(device));
             }
         }
         events
@@ -488,8 +455,8 @@ mod tests {
 
     // ── MountTracker ──────────────────────────────────────────────────────────
 
-    fn mount(path: &str, name: &str) -> (PathBuf, String) {
-        (PathBuf::from(path), name.to_string())
+    fn paths(ps: &[&str]) -> Vec<PathBuf> {
+        ps.iter().map(PathBuf::from).collect()
     }
 
     fn device_at(path: &Path) -> DetectedDevice {
@@ -502,8 +469,8 @@ mod tests {
     }
 
     /// A `check` that recognizes the listed paths as devices.
-    fn devices_at<'a>(paths: &'a [&'a str]) -> impl FnMut(&Path) -> Option<DetectedDevice> + 'a {
-        move |p: &Path| paths.iter().any(|d| Path::new(d) == p).then(|| device_at(p))
+    fn devices_at<'a>(ps: &'a [&'a str]) -> impl FnMut(&Path) -> Option<DetectedDevice> + 'a {
+        move |p: &Path| ps.iter().any(|d| Path::new(d) == p).then(|| device_at(p))
     }
 
     fn summary(events: &[DeviceEvent]) -> Vec<String> {
@@ -519,7 +486,7 @@ mod tests {
     #[test]
     fn test_tracker_connects_then_stays_quiet() {
         let mut t = MountTracker::default();
-        let mounts = [mount("/Volumes/MIDICAPTAIN", "MIDICAPTAIN"), mount("/Volumes/Data", "Data")];
+        let mounts = paths(&["/Volumes/MIDICAPTAIN", "/Volumes/Data"]);
         let check = || devices_at(&["/Volumes/MIDICAPTAIN"]);
         assert_eq!(summary(&t.poll(&mounts, check())), ["+/Volumes/MIDICAPTAIN"]);
         assert!(t.poll(&mounts, check()).is_empty());
@@ -529,66 +496,31 @@ mod tests {
     fn test_tracker_disconnect_carries_the_path() {
         let mut t = MountTracker::default();
         let check = || devices_at(&["/Volumes/MYRIG"]);
-        t.poll(&[mount("/Volumes/MYRIG", "MYRIG")], check());
+        t.poll(&paths(&["/Volumes/MYRIG"]), check());
         assert_eq!(summary(&t.poll(&[], check())), ["-/Volumes/MYRIG"]);
         assert!(t.poll(&[], check()).is_empty());
     }
 
     #[test]
-    fn test_tracker_rename_with_new_path_is_disconnect_then_connect() {
+    fn test_tracker_renamed_drive_is_disconnect_then_connect() {
         // macOS/Linux: the mount point is named after the volume.
         let mut t = MountTracker::default();
         let check = || devices_at(&["/Volumes/MIDICAPTAIN", "/Volumes/STAGE_L"]);
-        t.poll(&[mount("/Volumes/MIDICAPTAIN", "MIDICAPTAIN")], check());
-        let events = t.poll(&[mount("/Volumes/STAGE_L", "STAGE_L")], check());
+        t.poll(&paths(&["/Volumes/MIDICAPTAIN"]), check());
+        let events = t.poll(&paths(&["/Volumes/STAGE_L"]), check());
         assert_eq!(summary(&events), ["-/Volumes/MIDICAPTAIN", "+/Volumes/STAGE_L"]);
     }
 
     #[test]
-    fn test_tracker_rename_at_same_path_is_disconnect_then_connect() {
-        // Windows: the drive letter can come straight back with the new label.
+    fn test_tracker_catches_config_that_was_unreadable_at_mount() {
+        // A custom-named drive is recognized by its config.json, which often
+        // isn't readable yet when the volume first appears.
         let mut t = MountTracker::default();
-        let check = || devices_at(&["E:\\"]);
-        t.poll(&[mount("E:\\", "MIDICAPTAIN")], check());
-        let events = t.poll(&[mount("E:\\", "STAGE_L")], check());
-        assert_eq!(summary(&events), ["-E:\\", "+E:\\"]);
-    }
-
-    #[test]
-    fn test_tracker_late_config_is_caught_within_retry_window() {
-        let mut t = MountTracker::default();
-        let mounts = [mount("/Volumes/STAGE_L", "STAGE_L")];
-        for _ in 0..MATCH_RETRIES - 1 {
-            assert!(t.poll(&mounts, devices_at(&[])).is_empty());
-        }
-        // config.json became readable on the last allowed check.
-        let events = t.poll(&mounts, devices_at(&["/Volumes/STAGE_L"]));
-        assert_eq!(summary(&events), ["+/Volumes/STAGE_L"]);
-    }
-
-    #[test]
-    fn test_tracker_ignores_unrecognized_volume_after_retries() {
-        let mut t = MountTracker::default();
-        let mounts = [mount("/Volumes/Backup", "Backup")];
-        let mut checks = 0;
-        for _ in 0..MATCH_RETRIES + 5 {
-            t.poll(&mounts, |_| {
-                checks += 1;
-                None
-            });
-        }
-        assert_eq!(checks, MATCH_RETRIES, "an ignored volume must not be re-read every poll");
-    }
-
-    #[test]
-    fn test_tracker_rechecks_ignored_volume_after_it_remounts() {
-        let mut t = MountTracker::default();
-        let mounts = [mount("/Volumes/STAGE_L", "STAGE_L")];
-        for _ in 0..MATCH_RETRIES {
-            t.poll(&mounts, devices_at(&[]));
-        }
-        t.poll(&[], devices_at(&[])); // unplugged
+        let mounts = paths(&["/Volumes/STAGE_L"]);
+        assert!(t.poll(&mounts, devices_at(&[])).is_empty());
+        assert!(t.poll(&mounts, devices_at(&[])).is_empty());
         let events = t.poll(&mounts, devices_at(&["/Volumes/STAGE_L"]));
         assert_eq!(summary(&events), ["+/Volumes/STAGE_L"]);
     }
 }
+

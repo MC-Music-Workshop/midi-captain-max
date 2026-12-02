@@ -99,7 +99,7 @@
       />
       <p class="help-text">
         The name the pedal's drive shows on your computer (up to 11 letters, numbers or underscores).
-        Save to Device &amp; Restart, or Restart Device after saving, renames the drive: it disappears for a few seconds and comes back with the new name.
+        The new name shows the next time you power on the pedal with its drive showing.
         Leave blank to keep the drive's current name. Clearing it doesn't rename the drive back.
       </p>
     </div>

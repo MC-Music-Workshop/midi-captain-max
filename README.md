@@ -84,9 +84,9 @@ Connect your device, edit buttons, and save — the editor writes `config.json` 
 If you own multiple MIDI Captains, it gets confusing which one is which when they're all named MIDICAPTAIN. Give each one its own drive name in the Config Editor:
 
 1. Enter a name in the **USB Drive Name** field (up to 11 letters, numbers and underscores; shown in uppercase).
-2. Click **Save to Device & Restart** (or **Save to Device**, then **Restart Device**).
+2. Click **Save to Device**.
 
-The drive disappears for a few seconds and comes back under the new name, and the editor picks it up again. The name is stored on the drive, so it stays across power cycles. Leave the field blank to keep the drive's current name; clearing it doesn't rename the drive back. The pedal needs firmware from the same release as the editor: older firmware never renamed the drive.
+The drive takes the new name the next time you power on the pedal with its drive showing (hold Switch 1 while powering on, or turn on **Development Mode**). The name is stored on the drive, so it stays across power cycles. Leave the field blank to keep the drive's current name; clearing it doesn't rename the drive back. The pedal needs firmware from the same release as the editor: older firmware never renamed the drive.
 
 ### Keytimes (Multi-State Cycling + Short/Long Press)
 

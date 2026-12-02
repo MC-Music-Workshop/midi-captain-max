@@ -23,8 +23,7 @@
       "type": "string",
       "maxLength": 11,
       "pattern": "^[A-Z0-9_]+$",
-      "default": "MIDICAPTAIN",
-      "description": "USB drive volume label. FAT32 compatible: uppercase alphanumeric + underscore, max 11 chars."
+      "description": "USB drive volume label, written at boot when the drive is shown. Unset leaves the drive's current label. FAT32 compatible: uppercase alphanumeric + underscore, max 11 chars."
     },
     "dev_mode": {
       "type": "boolean",

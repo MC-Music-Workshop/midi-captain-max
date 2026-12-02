@@ -140,7 +140,7 @@ export interface MIDICaptainConfig {
    */
   global_channel?: number;
   /**
-   * USB drive volume label. FAT32 compatible: uppercase alphanumeric + underscore, max 11 chars.
+   * USB drive volume label, written at boot when the drive is shown. Unset leaves the drive's current label. FAT32 compatible: uppercase alphanumeric + underscore, max 11 chars.
    */
   usb_drive_name?: string;
   /**

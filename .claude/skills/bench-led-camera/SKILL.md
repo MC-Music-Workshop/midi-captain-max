@@ -1,0 +1,50 @@
+---
+name: bench-led-camera
+description: Check a real MIDI Captain pedal's LEDs through the bench webcam (off/solid/flash/spin and their speeds) with tools/bench/led-cam.py. Use when bench-testing LED behavior or an LED-related PR on hardware, when asked to watch/verify the pedal's LEDs, or when the bench camera or pedal was moved or bumped and needs recalibrating.
+---
+
+# Bench LED camera checks
+
+The tool is `tools/bench/led-cam.py`; setup, pass criteria and the #239 recipe are in `docs/bench-tests.md` ("Camera LED checks"). Read that section first. This skill is the order of operations.
+
+## 1. Find the pedal
+
+```bash
+ls /dev/cu.usbmodem*
+```
+
+Port names change on every replug. `selftest`/`calibrate` print the device they reached (`std10`, `duo2`, ...), which tells two pedals apart. Close anything holding the port (`screen`, the Config Editor's serial console).
+
+## 2. Check the rig, recalibrate if needed
+
+```bash
+python3 tools/bench/led-cam.py selftest --serial PORT
+```
+
+- `PASS`: the saved map still lines up; go to step 3.
+- `FAIL`, or "no LED map": recalibrate. The map is saved per device and the camera is remembered from the last calibration:
+
+  ```bash
+  python3 tools/bench/led-cam.py calibrate --serial PORT     # add --camera NAME the first time
+  ```
+
+  It ends with its own selftest. Then look at `~/.cache/midi-captain/led-cam/<device>.png`: three separate green boxes on each switch.
+- Calibration can't find LEDs, or boxes overlap: save a frame (`led-cam.py snap /tmp/aim.png`), look at it, and ask the user to re-aim the camera (every switch in view, straight down, close enough that each ring is more than ~60 px across). Recalibrate after they move it.
+
+## 3. Drive and watch
+
+Put the config the test needs on the pedal (`docs/bench-tests.md`, "Putting a bench config on the pedal"), set the states with `sendmidi`, then:
+
+```bash
+python3 tools/bench/led-cam.py watch --map DEVICE --expect "1=solid,2=flash:250,3=spin:120" --snap /tmp/watch.png
+```
+
+Speeds are `speed_ms` as configured. Colors aren't checked: look at the `--snap` frame for them.
+
+## Gotchas
+
+- **Camera privacy:** use only the bench camera. Without a saved map and without `--camera`, the tool refuses and lists cameras. If a frame shows a person instead of the pedal, delete it without describing it and use the right `--camera`.
+- **Lighting:** it must not change between calibrating and watching. If `watch` reports well under 30 fps, there's too little light.
+- **Camera disappears mid-run** ("camera stopped delivering frames", or "no camera matching"): check `camgrab --list` (the tool compiles it to the temp dir). A camera dropping off USB usually means a bus-powered hub; ask the user to replug it or power the hub.
+- `selftest` and `calibrate` stop the firmware over the REPL and reload it after (Ctrl-D). They don't change the pedal's files.
+- A DUO/ONE segment display stays blank while idle; a dark pedal may still be running.

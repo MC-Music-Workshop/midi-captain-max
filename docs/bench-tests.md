@@ -118,30 +118,34 @@ Pick the camera with `--camera` (a substring of its name). Otherwise the first c
 
 ### How
 
-1. **Aim:** save a frame and check that all the switches are in it:
+Find the pedal's serial port with `ls /dev/cu.usbmodem*` (with two pedals, `calibrate` and `selftest` print which device they reached).
+
+1. **Check the rig** before a session, or whenever the desk got bumped: plays known patterns (off, solid, flash, spin at set speeds) from the REPL and checks the camera reads them back with the saved map. Every switch lights at least once. The firmware stops for under a minute, then reloads.
 
    ```bash
-   python3 tools/bench/led-cam.py --camera N60 snap /tmp/aim.png
+   python3 tools/bench/led-cam.py selftest --serial /dev/cu.usbmodem1101
    ```
 
-2. **Calibrate:** lights each LED white in turn over the REPL, finds it in the frame, and saves its position. The firmware stops for about a minute, then reloads. Redo this whenever the camera or pedal moves.
+   `PASS`: go to step 3. `FAIL` or "no LED map": recalibrate (step 2).
+
+2. **Calibrate** (first time, or after `selftest` fails): lights each LED white in turn, finds it in the frame, saves the map for that device, then runs `selftest`. The firmware stops for a minute or two. Name the camera the first time; later runs reuse it.
 
    ```bash
-   python3 tools/bench/led-cam.py --camera N60 calibrate --serial /dev/cu.usbmodem1101 --map /tmp/std10-map.json
+   python3 tools/bench/led-cam.py --camera N60 snap /tmp/aim.png     # aim: every switch in frame?
+   python3 tools/bench/led-cam.py --camera N60 calibrate --serial /dev/cu.usbmodem1101
    ```
 
-   Check `/tmp/std10-map.png`: it shows every LED lit with a green box on each, three separate boxes per switch. Where a switch's LEDs share one diffused ring (the DUO), each LED's box is placed where it outshines the other two. If a switch's boxes still overlap, move the camera closer: otherwise a spin reads as a flash.
+   Maps go to `~/.cache/midi-captain/led-cam/<device>.json`, with `<device>.png` beside it: every LED lit with a green box on each, three separate boxes per switch. Where a switch's LEDs share one diffused ring (the DUO), each LED's box is placed where it outshines the other two. If calibration can't find an LED, or a switch's boxes overlap (a spin then reads as a flash), re-aim or move the camera closer and calibrate again.
 
 3. **Drive and watch:** set the switch states over MIDI, then record for a few seconds:
 
    ```bash
    P="Pico Midi Captain- usb_midi.ports[0]"
    sendmidi dev "$P" ch 1 cc 20 127 cc 21 127
-   python3 tools/bench/led-cam.py --camera N60 watch --map /tmp/std10-map.json \
-     --expect "1=solid,2=flash:250,10=off" --snap /tmp/std10-watch.png
+   python3 tools/bench/led-cam.py watch --map std10 --expect "1=solid,2=flash:250,10=off" --snap /tmp/std10-watch.png
    ```
 
-   `--expect` takes `SWITCH=off|solid|flash:MS|spin:MS`, with the speed (`speed_ms`) as configured. Switches you leave out are reported but not checked. Record for at least three cycles of the slowest animation (`--seconds`, default 4).
+   `--map` takes the device name (`std10`, `duo2`, ...) or a map path. `--expect` takes `SWITCH=off|solid|flash:MS|spin:MS`, with the speed (`speed_ms`) as configured. Switches you leave out are reported but not checked. Record for at least three cycles of the slowest animation (`--seconds`, default 4).
 
 **Pass:** every expected switch matches its look, and its period is within 1.5 camera frames (50 ms at 30 fps) or 8% of the configured period, whichever is larger. A flash period is 2 × `speed_ms` (on, then off); a spin period is 3 × `speed_ms` (one step per LED).
 
@@ -154,10 +158,10 @@ Needs firmware with LED styles and `firmware/dev/config-example-led-styles.json`
 ```bash
 P="Pico Midi Captain- usb_midi.ports[0]"
 sendmidi dev "$P" ch 1 cc 20 127 cc 21 127 cc 22 127 cc 23 127 cc 24 0 cc 60 1
-python3 tools/bench/led-cam.py --camera N60 watch --map /tmp/std10-map.json \
+python3 tools/bench/led-cam.py watch --map std10 \
   --expect "1=solid,2=flash:250,3=spin:120,4=spin:200,5=flash:600,6=flash:250,7=solid"
 sendmidi dev "$P" ch 1 cc 60 2 cc 23 0
-python3 tools/bench/led-cam.py --camera N60 watch --map /tmp/std10-map.json --expect "4=solid,6=spin:150"
+python3 tools/bench/led-cam.py watch --map std10 --expect "4=solid,6=spin:150"
 ```
 
 ### Notes

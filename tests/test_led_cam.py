@@ -87,3 +87,13 @@ def test_parse_expect():
     led_cam.parse_expect("2=flash")
   with pytest.raises(ValueError):
     led_cam.parse_expect("2=blink:250")
+
+
+def test_selftest_rounds_show_every_look_and_light_every_switch():
+  for switches in (1, 2, 4, 6, 10):
+    rounds = led_cam.selftest_rounds(switches)
+    assert {look for r in rounds for look, _ in r.values()} == {"off", "solid", "flash", "spin"}, switches
+    assert all(set(r) == set(range(1, switches + 1)) for r in rounds)
+    lit = {sw for r in rounds for sw, (look, _) in r.items() if look != "off"}
+    assert lit == set(range(1, switches + 1)), switches
+  assert len(led_cam.selftest_rounds(10)) == 2

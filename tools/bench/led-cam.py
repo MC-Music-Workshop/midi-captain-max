@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
 """Camera LED check: watch a pedal's LEDs through a webcam and report what each switch shows.
 
-  snap OUT.png                          save one frame, to aim the camera
-  calibrate --serial PORT --map MAP     light each LED over the REPL, find it in the frame
-  watch --map MAP [--expect SPEC]       classify each switch: off, solid, flash or spin, with speed
+  snap OUT.png                       save one frame, to aim the camera
+  selftest --serial PORT             check the saved map still lines up (after a bump, recalibrate)
+  calibrate --serial PORT            find each LED in the frame, save the map, then selftest
+  watch --map DEVICE [--expect SPEC] classify each switch: off, solid, flash or spin, with speed
+
+Maps are saved per device in ~/.cache/midi-captain/led-cam/ (std10.json, duo2.json, ...).
 
 Capture runs through camgrab.swift (macOS), compiled on first use and cached in
 the temp directory. Standard library only. See docs/bench-tests.md, "Camera LED checks".
@@ -32,6 +35,14 @@ LEDS_PER_SWITCH = 3
 MIN_SWING = 30          # 0-255 channel swing that counts as an LED changing
 LIT_FRACTION = 0.25     # of the calibrated dark->lit range, above which an LED counts as lit
 SAME_PHASE = 0.2        # LEDs whose rises are within this fraction of a period flash together
+MAPS = Path.home() / ".cache" / "midi-captain" / "led-cam"
+SELFTEST_SECONDS = 5
+# Lighting the pattern brightens the scene, and the webcam keeps adapting (gain or white
+# balance; only exposure is locked) for over a second, enough to read a solid LED as changing.
+SELFTEST_SETTLE = 3
+# Cycled across switches by selftest_rounds(); spin and flash first so small pedals see them.
+SELFTEST_LOOKS = ["spin:150", "flash:250", "solid", "off", "spin:300",
+                  "flash:600", "spin:120", "flash:150", "solid", "off"]
 
 
 # --- Analysis (pure; covered by tests/test_led_cam.py) ---------------------------
@@ -92,6 +103,21 @@ def parse_expect(spec):
       raise ValueError(f"{part!r}: flash and spin need a speed, e.g. {m.group(1)}={look}:250")
     out[int(m.group(1))] = (look, int(ms) if ms else None)
   return out
+
+
+def selftest_rounds(switches):
+  """Expectations for selftest: round r gives switch N look N-1+r from
+  SELFTEST_LOOKS, with rounds added until off, solid, flash and spin have each
+  been shown and every switch has been lit (an expected "off" alone proves
+  nothing about where the map thinks a switch is)."""
+  rounds, looks, lit = [], set(), set()
+  while looks != {"off", "solid", "flash", "spin"} or len(lit) < switches:
+    r = len(rounds)
+    spec = {sw: SELFTEST_LOOKS[(sw - 1 + r) % len(SELFTEST_LOOKS)] for sw in range(1, switches + 1)}
+    rounds.append(parse_expect(",".join(f"{sw}={look}" for sw, look in spec.items())))
+    looks |= {look.split(":")[0] for look in spec.values()}
+    lit |= {sw for sw, look in spec.items() if look != "off"}
+  return rounds
 
 
 def check(result, look, speed_ms, frame_ms=33):
@@ -314,16 +340,36 @@ def separate(lits, k, box, w, h, step=2, reach=40):
   return [max(x - r, 0), max(y - r, 0), min(x + r + 1, w), min(y + r + 1, h)]
 
 
-def cmd_snap(args):
-  cam = Camera(args.camera, args.width, args.height)
-  write_png(args.out, cam.settled(), cam.w, cam.h)
-  cam.close()
-  print(f"saved {args.out}")
+def default_camera(name):
+  """--camera, else the camera of the most recent calibration. Never just the
+  first camera: on a desk that is often the one facing the person."""
+  if name:
+    return name
+  maps = sorted(MAPS.glob("*.json"), key=lambda p: p.stat().st_mtime)
+  if maps:
+    return json.loads(maps[-1].read_text())["camera"]
+  cams = subprocess.run([str(camgrab_binary()), "--list"], capture_output=True, text=True).stdout
+  sys.exit(f"FAIL pick the bench camera with --camera NAME (part of its name). Cameras:\n{cams}")
 
 
-def cmd_calibrate(args):
-  cam = Camera(args.camera, args.width, args.height)
-  repl = Repl(args.serial)
+def map_path(arg, device=None):
+  """--map is a file path, or a device name (std10, duo2, ...) for its saved map."""
+  name = arg or device
+  if not name:
+    sys.exit("FAIL give --map: a device name like std10, or a path")
+  return Path(name) if "/" in name or name.endswith(".json") else MAPS / f"{name}.json"
+
+
+def load_map(arg, device=None):
+  path = map_path(arg, device)
+  if not path.exists():
+    sys.exit(f"FAIL no LED map at {path}; run calibrate first")
+  return json.loads(path.read_text())
+
+
+def open_pedal(port):
+  """Stop the firmware and take over the LEDs. Returns (repl, device, LED count)."""
+  repl = Repl(port)
   device = repl.run("import json;print(json.load(open('/config.json'))['device'])").strip()
   spec = (HERE.parent.parent / "firmware" / "dev" / "devices" / f"{device}.py").read_text()
   count = int(re.search(r"^LED_COUNT\s*=\s*(\d+)", spec, re.M).group(1))
@@ -333,7 +379,17 @@ def cmd_calibrate(args):
   repl.run("import displayio;displayio.release_displays()")
   # An earlier run cut short can leave `p` holding the LED pin in this REPL.
   repl.run('exec("try:\\n p.deinit()\\nexcept Exception:\\n pass")')
-  repl.run(f"import board,neopixel;p=neopixel.NeoPixel(board.GP7,{count},brightness=0.5,auto_write=False)")
+  repl.run(f"import board,neopixel,time;p=neopixel.NeoPixel(board.GP7,{count},brightness=0.5,auto_write=False)")
+  return repl, device, count
+
+
+def release_pedal(repl):
+  repl.run("p.fill(0);p.show();p.deinit()")
+  repl.restart_firmware()
+
+
+def locate_leds(cam, repl, count):
+  """Light each LED alone and find it. Returns (leds, missing, all-on frame)."""
   leds, missing = [], []
   repl.run("p.fill(0);p.show()")
   time.sleep(2)
@@ -366,26 +422,12 @@ def cmd_calibrate(args):
     group = []
   repl.run("p.fill((255,255,255));p.show()")
   allon = cam.settled()
-  repl.run("p.fill(0);p.show();p.deinit()")
-  repl.restart_firmware()
-  cam.close()
-  shot = Path(args.map).with_suffix(".png")
-  write_png(shot, allon, cam.w, cam.h, [led["box"] for led in leds if led])
-  if missing:
-    sys.exit(f"FAIL LEDs not seen by the camera: {missing} (check the aim, and that nothing covers them); see {shot}")
-  Path(args.map).write_text(json.dumps(
-    {"device": device, "width": cam.w, "height": cam.h, "camera": args.camera, "leds": leds}, indent=1))
-  print(f"PASS calibrated {count} LEDs on {device}: {args.map} (boxes drawn on {shot})")
+  repl.run("p.fill(0);p.show()")
+  return leds, missing, allon
 
 
-def cmd_watch(args):
-  m = json.loads(Path(args.map).read_text())
-  expect = parse_expect(args.expect) if args.expect else {}
-  cam = Camera(m.get("camera"), m["width"], m["height"])
-  rec = cam.record(args.seconds, [led["box"] for led in m["leds"]])
-  if args.snap:
-    write_png(args.snap, cam.settled(), cam.w, cam.h)
-  cam.close()
+def report(m, rec, expect):
+  """Print what each switch showed; return the switches that don't match expect."""
   fps = (len(rec) - 1) / (rec[-1][0] - rec[0][0])
   frame_ms = 1000 / fps
   print(f"{len(rec)} frames at {fps:.1f} fps")
@@ -404,6 +446,95 @@ def cmd_watch(args):
       if not ok:
         failed.append(sw)
     print(line)
+  return failed
+
+
+def run_selftest(cam, repl, m):
+  """Play known patterns from the REPL and check the camera reads them back."""
+  boxes = [led["box"] for led in m["leds"]]
+  failed = []
+  for n, expect in enumerate(selftest_rounds(len(m["leds"]) // LEDS_PER_SWITCH), 1):
+    looks = {sw: (look, ms or 0) for sw, (look, ms) in expect.items()}
+    code = (f"S={looks!r}\nW=(255,255,255)\nend=time.monotonic()+{SELFTEST_SECONDS + SELFTEST_SETTLE + 2}\n"
+            "while time.monotonic()<end:\n"
+            " ms=time.monotonic()*1000\n"
+            " p.fill(0)\n"
+            " for sw,(look,sp) in S.items():\n"
+            "  b=3*(sw-1)\n"
+            "  if look=='solid' or (look=='flash' and int(ms//sp)%2==0):\n"
+            "   p[b]=W;p[b+1]=W;p[b+2]=W\n"
+            "  elif look=='spin':\n"
+            "   p[b+int(ms//sp)%3]=W\n"
+            " p.show()\n")
+    player = threading.Thread(target=repl.run, args=(f"exec({code!r})", SELFTEST_SECONDS + SELFTEST_SETTLE + 15))
+    player.start()
+    time.sleep(SELFTEST_SETTLE)
+    rec = cam.record(SELFTEST_SECONDS, boxes)
+    player.join()
+    print(f"selftest round {n}:")
+    failed += report(m, rec, expect)
+  return not failed
+
+
+def cmd_snap(args):
+  cam = Camera(default_camera(args.camera), args.width, args.height)
+  write_png(args.out, cam.settled(), cam.w, cam.h)
+  cam.close()
+  print(f"saved {args.out}")
+
+
+def cmd_calibrate(args):
+  camera = default_camera(args.camera)
+  cam = Camera(camera, args.width, args.height)
+  repl, device, count = open_pedal(args.serial)
+  try:
+    leds, missing, allon = locate_leds(cam, repl, count)
+    path = map_path(args.map, device)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    shot = path.with_suffix(".png")
+    write_png(shot, allon, cam.w, cam.h, [led["box"] for led in leds if led])
+    if missing:
+      sys.exit(f"FAIL LEDs not seen by the camera: {missing} (check the aim, and that nothing covers them); see {shot}")
+    m = {"device": device, "width": cam.w, "height": cam.h, "camera": camera, "leds": leds}
+    path.write_text(json.dumps(m, indent=1))
+    print(f"calibrated {count} LEDs on {device}: {path} (boxes drawn on {shot})")
+    ok = run_selftest(cam, repl, m)
+  finally:
+    release_pedal(repl)
+    cam.close()
+  if not ok:
+    sys.exit(f"FAIL calibrated, but the selftest didn't read the known patterns back; look at {shot}")
+  print(f"PASS calibrated and selftested {device}")
+
+
+def cmd_selftest(args):
+  repl, device, _ = open_pedal(args.serial)
+  try:
+    m = load_map(args.map, device)
+    if m["device"] != device:
+      sys.exit(f"FAIL the map is for {m['device']}, but this pedal is {device}")
+    cam = Camera(m["camera"], m["width"], m["height"])
+    try:
+      ok = run_selftest(cam, repl, m)
+    finally:
+      cam.close()
+  finally:
+    release_pedal(repl)
+  if not ok:
+    sys.exit(f"FAIL the camera didn't read the known patterns back. If the camera or pedal moved, "
+             f"recalibrate: tools/bench/led-cam.py calibrate --serial {args.serial}")
+  print(f"PASS {device} camera map still lines up")
+
+
+def cmd_watch(args):
+  m = load_map(args.map)
+  expect = parse_expect(args.expect) if args.expect else {}
+  cam = Camera(m["camera"], m["width"], m["height"])
+  rec = cam.record(args.seconds, [led["box"] for led in m["leds"]])
+  if args.snap:
+    write_png(args.snap, cam.settled(), cam.w, cam.h)
+  cam.close()
+  failed = report(m, rec, expect)
   if failed:
     sys.exit(f"FAIL switches {failed} don't match --expect")
   if expect:
@@ -412,22 +543,25 @@ def cmd_watch(args):
 
 def main():
   ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-  ap.add_argument("--camera", help="camera name (substring); default: first camera")
+  ap.add_argument("--camera", help="camera name (part of it); default: the camera from the last calibration")
   ap.add_argument("--width", type=int, default=1280)
   ap.add_argument("--height", type=int, default=720)
   sub = ap.add_subparsers(dest="cmd", required=True)
   p = sub.add_parser("snap", help="save one frame")
   p.add_argument("out")
-  p = sub.add_parser("calibrate", help="locate each LED (interrupts the firmware briefly)")
+  p = sub.add_parser("calibrate", help="locate each LED, then selftest (stops the firmware for a minute or two)")
   p.add_argument("--serial", required=True, help="pedal serial port, e.g. /dev/cu.usbmodem1101")
-  p.add_argument("--map", required=True, help="output JSON; a PNG with the LED boxes is saved beside it")
+  p.add_argument("--map", help=f"where to save the map; default {MAPS}/DEVICE.json (a PNG with the LED boxes goes beside it)")
+  p = sub.add_parser("selftest", help="check the saved map still lines up (stops the firmware briefly)")
+  p.add_argument("--serial", required=True)
+  p.add_argument("--map", help="default: the saved map for the pedal's device")
   p = sub.add_parser("watch", help="record and classify each switch")
-  p.add_argument("--map", required=True)
+  p.add_argument("--map", required=True, help="device name (std10, duo2, ...) or a map path")
   p.add_argument("--seconds", type=float, default=4)
   p.add_argument("--expect", help='e.g. "1=solid,2=flash:250,3=spin:120,6=off" (speeds in ms)')
   p.add_argument("--snap", help="also save a frame to this PNG")
   args = ap.parse_args()
-  {"snap": cmd_snap, "calibrate": cmd_calibrate, "watch": cmd_watch}[args.cmd](args)
+  {"snap": cmd_snap, "calibrate": cmd_calibrate, "selftest": cmd_selftest, "watch": cmd_watch}[args.cmd](args)
 
 
 if __name__ == "__main__":

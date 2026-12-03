@@ -1,6 +1,6 @@
 # Bench Tests
 
-Hardware tests that run against a real pedal from a Mac. The automated ones live in `tools/bench/` and print `PASS`/`FAIL`; the manual ones are judged by watching the LEDs.
+Hardware tests that run against a real pedal from a Mac. The automated ones live in `tools/bench/` and print `PASS`/`FAIL`. LED looks and speeds are checked with a webcam ([Camera LED checks](#camera-led-checks-led-campy)); the rest of the manual tests are judged by watching the pedal.
 
 **How:** run the whole automated suite and get a markdown table for the release notes:
 
@@ -99,6 +99,72 @@ Device NANO4, macOS, 2026-10-17.
 | Serial console stall, `hold` | per-event prints on (`main` at `f8ddd56`) | No stall. macOS buffered ~44.9 KB (1,726 lines), then dropped the rest; the pedal kept flipping pages |
 
 Linux and Windows hosts are untested.
+
+---
+
+## Camera LED checks (`led-cam.py`)
+
+A webcam watches the pedal while the host drives its LEDs over MIDI. `tools/bench/led-cam.py` reports what each switch shows (`off`, `solid`, `flash` or `spin`) and measures the flash/spin speed. With `--expect` it prints `PASS`/`FAIL` like the other bench scripts. It's quicker and more consistent than judging by eye, and a coding agent can run it end to end.
+
+### Setup
+
+- A USB webcam aimed straight down at the pedal, with every switch's LEDs in view. A cheap 30 fps webcam is enough. The bench run used a NexiGo HD.
+- A dark room. The LEDs then stand out from the background, and the camera holds 30 fps instead of slowing its shutter.
+- The Swift toolchain (Xcode or its command line tools), which a Mac that builds the Config Editor already has. Capture runs through `tools/bench/camgrab.swift`, compiled on first use and cached in the temp directory.
+- Camera access for the terminal app: System Settings → Privacy & Security → Camera. The first run asks.
+- The pedal's serial port free (close `screen` and the Config Editor's serial console). `calibrate` uses the REPL.
+
+Pick the camera with `--camera` (a substring of its name). Otherwise the first camera is used, which can be the Mac's own.
+
+### How
+
+1. **Aim:** save a frame and check that all the switches are in it:
+
+   ```bash
+   python3 tools/bench/led-cam.py --camera NexiGo snap /tmp/aim.png
+   ```
+
+2. **Calibrate:** lights each LED white in turn over the REPL, finds it in the frame, and saves its position. The firmware stops for about a minute, then reloads. Redo this whenever the camera or pedal moves.
+
+   ```bash
+   python3 tools/bench/led-cam.py --camera NexiGo calibrate --serial /dev/cu.usbmodem1101 --map /tmp/std10-map.json
+   ```
+
+   Check `/tmp/std10-map.png`: it shows every LED lit with a green box on each.
+
+3. **Drive and watch:** set the switch states over MIDI, then record for a few seconds:
+
+   ```bash
+   P="Pico Midi Captain- usb_midi.ports[0]"
+   sendmidi dev "$P" ch 1 cc 20 127 cc 21 127
+   python3 tools/bench/led-cam.py --camera NexiGo watch --map /tmp/std10-map.json \
+     --expect "1=solid,2=flash:250,10=off" --snap /tmp/std10-watch.png
+   ```
+
+   `--expect` takes `SWITCH=off|solid|flash:MS|spin:MS`, with the speed (`speed_ms`) as configured. Switches you leave out are reported but not checked. Record for at least three cycles of the slowest animation (`--seconds`, default 4).
+
+**Pass:** every expected switch matches its look, and its period is within 1.5 camera frames (50 ms at 30 fps) or 8% of the configured period, whichever is larger. A flash period is 2 × `speed_ms` (on, then off); a spin period is 3 × `speed_ms` (one step per LED).
+
+Colors aren't checked automatically. Glare from the switch rings makes camera colors unreliable, so look at the `--snap` frame (or have the agent look) to confirm them.
+
+### LED styles example (#239)
+
+Needs firmware with LED styles and `firmware/dev/config-example-led-styles.json` on an STD10:
+
+```bash
+P="Pico Midi Captain- usb_midi.ports[0]"
+sendmidi dev "$P" ch 1 cc 20 127 cc 21 127 cc 22 127 cc 23 127 cc 24 0 cc 60 1
+python3 tools/bench/led-cam.py --camera NexiGo watch --map /tmp/std10-map.json \
+  --expect "1=solid,2=flash:250,3=spin:120,4=spin:200,5=flash:600,6=flash:250,7=solid"
+sendmidi dev "$P" ch 1 cc 60 2 cc 23 0
+python3 tools/bench/led-cam.py --camera NexiGo watch --map /tmp/std10-map.json --expect "4=solid,6=spin:150"
+```
+
+### Notes
+
+- Two pedals connected get port names `Pico Midi Captain- usb_midi.ports[0] (1)` and `(2)`. Send to a port and watch that pedal's serial console to tell which is which.
+- A DUO's or ONE's segment display stays blank while idle (see [Manual tests](#manual-tests)), so a pedal that looks dark may still be running.
+- **Cross-platform alternative:** `camgrab.swift` is macOS-only. `ffmpeg` can supply the same frames on Linux (`-f v4l2`) and Windows (`-f dshow`), as well as macOS (`-f avfoundation`): `ffmpeg -f avfoundation -framerate 30 -video_size 1280x720 -i 0 -f rawvideo -pix_fmt bgra -`, with each frame's timestamp coming from `-vf showinfo`. We chose Swift because it adds no install and can lock exposure. In testing, `ffmpeg`'s avfoundation input also ran the same webcam at 15 fps where `camgrab` got 30.
 
 ---
 

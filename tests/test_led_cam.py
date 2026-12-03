@@ -1,0 +1,89 @@
+"""Unit tests for the camera LED check's analysis (tools/bench/led-cam.py).
+
+Synthetic per-LED brightness traces stand in for camera frames: 30 fps sampling of
+LEDs driven exactly like the firmware's flash/spin frames, so classify() must
+recover the look and the configured speed.
+"""
+
+import importlib.util
+from pathlib import Path
+
+import pytest
+
+BENCH_DIR = Path(__file__).resolve().parent.parent / "tools" / "bench"
+_spec = importlib.util.spec_from_file_location("led_cam", BENCH_DIR / "led-cam.py")
+led_cam = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(led_cam)
+
+OFF, RED, WHITE, BLUE, CYAN = (5, 5, 5), (220, 30, 30), (230, 230, 230), (20, 40, 220), (20, 200, 210)
+DARK, LIT = [5, 5, 5], [230, 230, 230]
+
+
+def trace(frames, speed_ms, seconds=4, fps=30, phase_ms=7):
+  """Three LED traces sampled at fps, cycling through frames every speed_ms."""
+  leds = [[], [], []]
+  for n in range(int(seconds * fps)):
+    t = n / fps
+    i = int(((t * 1000) + phase_ms) / speed_ms) % len(frames)
+    for k in range(3):
+      leds[k].append((t, frames[i][k]))
+  return leds
+
+
+def flash(pattern):
+  return [pattern, (OFF, OFF, OFF)]
+
+
+def spin(pattern):
+  p = pattern if len(set(pattern)) > 1 else (pattern[0], OFF, OFF)
+  return [p, (p[2], p[0], p[1]), (p[1], p[2], p[0])]
+
+
+def test_off_and_solid():
+  assert led_cam.classify(trace([(OFF, OFF, OFF)], 250), DARK, LIT)["look"] == "off"
+  assert led_cam.classify(trace([(RED, WHITE, (20, 200, 40))], 250), DARK, LIT)["look"] == "solid"
+
+
+@pytest.mark.parametrize("speed", [250, 600, 150])
+def test_flash_speed(speed):
+  res = led_cam.classify(trace(flash((RED, RED, RED)), speed), DARK, LIT)
+  assert res["look"] == "flash"
+  assert led_cam.check(res, "flash", speed)
+
+
+@pytest.mark.parametrize("speed", [120, 200])
+def test_spin_single_color(speed):
+  res = led_cam.classify(trace(spin((CYAN, CYAN, CYAN)), speed), DARK, LIT)
+  assert res["look"] == "spin"
+  assert led_cam.check(res, "spin", speed)
+
+
+def test_spin_pattern_where_brightness_barely_changes():
+  # blue/white/blue: each LED alternates blue and white, so only the
+  # red/green channels move. The per-LED channel pick has to find that.
+  res = led_cam.classify(trace(spin((BLUE, WHITE, BLUE)), 200), DARK, LIT)
+  assert res["look"] == "spin"
+  assert led_cam.check(res, "spin", 200)
+
+
+def test_flash_with_an_off_pixel():
+  # orange/off/orange: the middle LED never lights, the outer two flash together.
+  orange = (230, 120, 10)
+  res = led_cam.classify(trace(flash((orange, OFF, orange)), 600, seconds=6), DARK, LIT)
+  assert res["look"] == "flash"
+  assert led_cam.check(res, "flash", 600)
+
+
+def test_check_rejects_wrong_speed_and_look():
+  res = led_cam.classify(trace(flash((RED, RED, RED)), 250), DARK, LIT)
+  assert not led_cam.check(res, "flash", 400)
+  assert not led_cam.check(res, "spin", 250)
+
+
+def test_parse_expect():
+  assert led_cam.parse_expect("1=solid, 2=flash:250,3=spin:120,6=off") == {
+    1: ("solid", None), 2: ("flash", 250), 3: ("spin", 120), 6: ("off", None)}
+  with pytest.raises(ValueError):
+    led_cam.parse_expect("2=flash")
+  with pytest.raises(ValueError):
+    led_cam.parse_expect("2=blink:250")

@@ -144,9 +144,9 @@ class Camera:
     info = json.loads(header)
     self.w, self.h = info["width"], info["height"]
     self.cond = threading.Condition()
-    self.frame, self.count, self.boxes, self.rec = None, 0, None, None
+    self.frame, self.t, self.boxes, self.rec = None, 0.0, None, None
     threading.Thread(target=self._read, daemon=True).start()
-    self.wait(60)  # ~2 s: auto-exposure settles, then camgrab locks it
+    self.frame_after(time.monotonic() + 2)  # auto-exposure settles, then camgrab locks it
 
   def _read(self):
     size = self.w * self.h * 4
@@ -158,27 +158,37 @@ class Camera:
       ts = struct.unpack("<d", t)[0]
       stats = [roi_rgb(px, self.w, b) for b in self.boxes] if self.rec is not None else None
       with self.cond:
-        self.frame = px
-        self.count += 1
+        self.frame, self.t = px, ts
         if self.rec is not None:
           self.rec.append((ts, stats))
         self.cond.notify_all()
 
-  def wait(self, frames):
+  def frame_after(self, t):
+    """The first frame captured at or after monotonic time t.
+
+    Frames carry their capture time on the same clock as time.monotonic(), so
+    this stays right even when the reader falls behind (it does while the main
+    thread is busy): counting frames would hand back stale ones.
+    """
     with self.cond:
-      target = self.count + frames
-      if not self.cond.wait_for(lambda: self.count >= target, timeout=frames / 10 + 5):
+      if not self.cond.wait_for(lambda: self.t >= t, timeout=max(t - time.monotonic(), 0) + 5):
         sys.exit("FAIL camera stopped delivering frames")
       return self.frame
 
+  def settled(self):
+    """A frame showing what the LEDs do now: captured 50 ms after this call
+    (longer than one exposure at 30 fps)."""
+    return self.frame_after(time.monotonic() + 0.05)
+
   def record(self, seconds, boxes):
     self.boxes = boxes
+    start = time.monotonic()
     with self.cond:
       self.rec = []
-    time.sleep(seconds)
+    self.frame_after(start + seconds)
     with self.cond:
       rec, self.rec = self.rec, None
-    return rec
+    return [(t, s) for t, s in rec if t >= start]
 
   def close(self):
     self.proc.terminate()
@@ -214,10 +224,18 @@ class Repl:
     attrs = termios.tcgetattr(self.fd)
     attrs[4] = attrs[5] = termios.B115200
     termios.tcsetattr(self.fd, termios.TCSANOW, attrs)
-    os.write(self.fd, b"\x03")
-    time.sleep(0.3)
-    os.write(self.fd, b"\x03\r")
-    self.read_until(b">>> ", 5)
+    # A Ctrl-C that lands while code.py is still booting leaves "Press any key to enter
+    # the REPL" waiting, so retry instead of assuming one Ctrl-C reaches the prompt.
+    for attempt in range(3):
+      os.write(self.fd, b"\x03")
+      time.sleep(0.3)
+      os.write(self.fd, b"\x03\r")
+      try:
+        self.read_until(b">>> ", 3)
+        return
+      except TimeoutError:
+        if attempt == 2:
+          raise
 
   def read_until(self, marker, timeout):
     buf, end = b"", time.time() + timeout
@@ -229,11 +247,14 @@ class Repl:
     return buf
 
   def run(self, line, timeout=5):
+    """Run one line; return what it printed (without the echo and prompt)."""
+    while select.select([self.fd], [], [], 0.2)[0]:  # drop stale prompts/output
+      os.read(self.fd, 4096)
     os.write(self.fd, line.encode() + b"\r")
-    out = self.read_until(b">>> ", timeout).decode(errors="replace")
+    out = self.read_until(b"\n>>> ", timeout).decode(errors="replace").replace("\r", "")
     if "Traceback" in out:
       raise RuntimeError(f"pedal REPL error running {line!r}:\n{out}")
-    return out
+    return out.split("\n", 1)[1].rsplit("\n>>> ", 1)[0] if "\n" in out else ""
 
   def restart_firmware(self):
     os.write(self.fd, b"\x04")  # Ctrl-D: soft reload back into code.py
@@ -243,19 +264,25 @@ class Repl:
 
 # --- Commands ---------------------------------------------------------------------
 
-def find_led(base, lit, w, h, step=2):
-  """Centroid and box of what changed between two frames (green channel, sampled grid)."""
+def find_led(before, lit, after, w, h, step=2):
+  """Box around what brightened when the LED turned on and dimmed again when it
+  turned off (sampled grid, brightest channel). Requiring both rejects changes
+  elsewhere in the frame, like a running pedal redrawing its screen."""
   pts, peak = [], 0
   for y in range(0, h, step):
     for x in range(0, w, step):
-      i = (y * w + x) * 4 + 1
-      d = lit[i] - base[i]
+      i = (y * w + x) * 4
+      d = min(max(lit[i + c] - before[i + c] for c in range(3)),
+              max(lit[i + c] - after[i + c] for c in range(3)))
       if d > 0:
         pts.append((x, y, d))
         peak = max(peak, d)
   if peak < 40:
     return None
-  hot = [(x, y, d) for x, y, d in pts if d >= peak * 0.5]
+  # Keep only the blob around the strongest change, so stray changes elsewhere
+  # in the frame can't drag the centroid off the LED.
+  px, py = next((x, y) for x, y, d in pts if d == peak)
+  hot = [(x, y, d) for x, y, d in pts if d >= peak * 0.5 and abs(x - px) <= 30 and abs(y - py) <= 30]
   tot = sum(d for _, _, d in hot)
   cx = sum(x * d for x, _, d in hot) / tot
   cy = sum(y * d for _, y, d in hot) / tot
@@ -264,9 +291,32 @@ def find_led(base, lit, w, h, step=2):
   return [max(x - r, 0), max(y - r, 0), min(x + r + 1, w), min(y + r + 1, h)]
 
 
+def separate(lits, k, box, w, h, step=2, reach=40):
+  """Re-center LED k's box on where it outshines its siblings. A switch's LEDs can
+  share one diffused ring (the DUO's): then each LED alone lights the whole ring
+  and find_led lands all three on the same hot spot, which makes a spin look like
+  a flash. Returns the box unchanged if no spot favors LED k."""
+  cx, cy = (box[0] + box[2]) // 2, (box[1] + box[3]) // 2
+  pts = []
+  for y in range(max(cy - reach, 0), min(cy + reach, h), step):
+    for x in range(max(cx - reach, 0), min(cx + reach, w), step):
+      i = (y * w + x) * 4
+      d = min(max(lits[k][i + c] - o[i + c] for c in range(3)) for j, o in enumerate(lits) if j != k)
+      pts.append((x, y, d))
+  peak = max(d for _, _, d in pts)
+  if peak < MIN_SWING:
+    return box
+  px, py = next((x, y) for x, y, d in pts if d == peak)
+  hot = [(x, y, d) for x, y, d in pts if d >= peak * 0.5 and abs(x - px) <= 15 and abs(y - py) <= 15]
+  tot = sum(d for _, _, d in hot)
+  x, y = int(sum(x * d for x, _, d in hot) / tot), int(sum(y * d for _, y, d in hot) / tot)
+  r = int(min(max((len(hot) * step * step / 3.14) ** 0.5, 3), 10))
+  return [max(x - r, 0), max(y - r, 0), min(x + r + 1, w), min(y + r + 1, h)]
+
+
 def cmd_snap(args):
   cam = Camera(args.camera, args.width, args.height)
-  write_png(args.out, cam.wait(1), cam.w, cam.h)
+  write_png(args.out, cam.settled(), cam.w, cam.h)
   cam.close()
   print(f"saved {args.out}")
 
@@ -274,26 +324,48 @@ def cmd_snap(args):
 def cmd_calibrate(args):
   cam = Camera(args.camera, args.width, args.height)
   repl = Repl(args.serial)
-  device = repl.run("import json;print(json.load(open('/config.json'))['device'])").split("\n")[1].strip()
+  device = repl.run("import json;print(json.load(open('/config.json'))['device'])").strip()
   spec = (HERE.parent.parent / "firmware" / "dev" / "devices" / f"{device}.py").read_text()
   count = int(re.search(r"^LED_COUNT\s*=\s*(\d+)", spec, re.M).group(1))
-  repl.run(f"import board,neopixel;p=neopixel.NeoPixel(board.GP7,{count},brightness=0.2,auto_write=False)")
-  repl.run("p.fill(0);p.show()")
-  base = cam.wait(4)
+  # With the firmware stopped, CircuitPython mirrors the REPL on a TFT; every
+  # command below would change the screen. Releasing the display freezes it
+  # (code.py sets it up again on reload).
+  repl.run("import displayio;displayio.release_displays()")
+  # An earlier run cut short can leave `p` holding the LED pin in this REPL.
+  repl.run('exec("try:\\n p.deinit()\\nexcept Exception:\\n pass")')
+  repl.run(f"import board,neopixel;p=neopixel.NeoPixel(board.GP7,{count},brightness=0.5,auto_write=False)")
   leds, missing = [], []
+  repl.run("p.fill(0);p.show()")
+  time.sleep(2)
+  before = cam.settled()
+  group = []  # (lit frame, off frame, box) for the current switch's LEDs
   for k in range(count):
+    # One statement on purpose: on CP 7.3.1, `p[k]=...` then `p.show()` on its
+    # own line left the LED dark (or lit a different one) in bench testing,
+    # while fill + set + show together lights exactly LED k.
     repl.run(f"p.fill(0);p[{k}]=(255,255,255);p.show()")
-    lit = cam.wait(4)
-    box = find_led(base, lit, cam.w, cam.h)
-    if box is None:
-      missing.append(k)
-      leds.append(None)
+    lit = cam.settled()
+    repl.run("p.fill(0);p.show()")
+    after = cam.settled()
+    group.append((lit, after, find_led(before, lit, after, cam.w, cam.h)))
+    before = after
+    if len(group) < LEDS_PER_SWITCH and k < count - 1:
       continue
-    on = max(roi_rgb(lit, cam.w, box))
-    off = max(roi_rgb(base, cam.w, box))
-    leds.append({"box": box, "dark": round(off, 1), "lit": round(on, 1)})
+    lits = [g[0] for g in group]
+    for j, (lit, off_frame, box) in enumerate(group):
+      n = k - len(group) + 1 + j
+      if box and len(group) > 1:
+        box = separate(lits, j, box, cam.w, cam.h)
+      on = max(roi_rgb(lit, cam.w, box)) if box else 0
+      off = max(roi_rgb(off_frame, cam.w, box)) if box else 0
+      if on - off < MIN_SWING:
+        missing.append(f"{n} (brightest change {on - off:.0f} at {box})")
+        leds.append(None)
+      else:
+        leds.append({"box": box, "dark": round(off, 1), "lit": round(on, 1)})
+    group = []
   repl.run("p.fill((255,255,255));p.show()")
-  allon = cam.wait(4)
+  allon = cam.settled()
   repl.run("p.fill(0);p.show();p.deinit()")
   repl.restart_firmware()
   cam.close()
@@ -312,7 +384,7 @@ def cmd_watch(args):
   cam = Camera(m.get("camera"), m["width"], m["height"])
   rec = cam.record(args.seconds, [led["box"] for led in m["leds"]])
   if args.snap:
-    write_png(args.snap, cam.wait(1), cam.w, cam.h)
+    write_png(args.snap, cam.settled(), cam.w, cam.h)
   cam.close()
   fps = (len(rec) - 1) / (rec[-1][0] - rec[0][0])
   frame_ms = 1000 / fps

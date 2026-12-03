@@ -108,8 +108,8 @@ A webcam watches the pedal while the host drives its LEDs over MIDI. `tools/benc
 
 ### Setup
 
-- A USB webcam aimed straight down at the pedal, with every switch's LEDs in view. A cheap 30 fps webcam is enough. A dedicated bench camera saves re-aiming (and re-calibrating) a desk webcam every time.
-- Steady lighting: room light on or off both work, as long as it doesn't change during a run (sunlight moving across the desk, a flickering lamp). If `watch` reports well under 30 fps, add light; in the dark some webcams slow their shutter.
+- A USB webcam aimed straight down at the pedal, with every switch's LEDs in view. A cheap webcam is enough if it holds 30 fps at 1280×720: on our bench a NexiGo N60 did, while a Microsoft LifeCam ran at 15 fps, which blurs fast flashes. A dedicated bench camera saves re-aiming (and re-calibrating) a desk webcam every time.
+- Steady lighting: room light on or off both work, as long as it doesn't change between calibrating and watching (sunlight moving across the desk, a flickering lamp, a handheld flashlight). A phone flashlight works if it's propped still; recalibrate if the light changes. If `watch` reports well under 30 fps, add light; in the dark some webcams slow their shutter.
 - The Swift toolchain (Xcode or its command line tools), which a Mac that builds the Config Editor already has. Capture runs through `tools/bench/camgrab.swift`, compiled on first use and cached in the temp directory.
 - Camera access for the terminal app: System Settings → Privacy & Security → Camera. The first run asks.
 - The pedal's serial port free (close `screen` and the Config Editor's serial console). `calibrate` uses the REPL.
@@ -121,23 +121,23 @@ Pick the camera with `--camera` (a substring of its name). Otherwise the first c
 1. **Aim:** save a frame and check that all the switches are in it:
 
    ```bash
-   python3 tools/bench/led-cam.py --camera NexiGo snap /tmp/aim.png
+   python3 tools/bench/led-cam.py --camera N60 snap /tmp/aim.png
    ```
 
 2. **Calibrate:** lights each LED white in turn over the REPL, finds it in the frame, and saves its position. The firmware stops for about a minute, then reloads. Redo this whenever the camera or pedal moves.
 
    ```bash
-   python3 tools/bench/led-cam.py --camera NexiGo calibrate --serial /dev/cu.usbmodem1101 --map /tmp/std10-map.json
+   python3 tools/bench/led-cam.py --camera N60 calibrate --serial /dev/cu.usbmodem1101 --map /tmp/std10-map.json
    ```
 
-   Check `/tmp/std10-map.png`: it shows every LED lit with a green box on each.
+   Check `/tmp/std10-map.png`: it shows every LED lit with a green box on each, three separate boxes per switch. Where a switch's LEDs share one diffused ring (the DUO), each LED's box is placed where it outshines the other two. If a switch's boxes still overlap, move the camera closer: otherwise a spin reads as a flash.
 
 3. **Drive and watch:** set the switch states over MIDI, then record for a few seconds:
 
    ```bash
    P="Pico Midi Captain- usb_midi.ports[0]"
    sendmidi dev "$P" ch 1 cc 20 127 cc 21 127
-   python3 tools/bench/led-cam.py --camera NexiGo watch --map /tmp/std10-map.json \
+   python3 tools/bench/led-cam.py --camera N60 watch --map /tmp/std10-map.json \
      --expect "1=solid,2=flash:250,10=off" --snap /tmp/std10-watch.png
    ```
 
@@ -154,10 +154,10 @@ Needs firmware with LED styles and `firmware/dev/config-example-led-styles.json`
 ```bash
 P="Pico Midi Captain- usb_midi.ports[0]"
 sendmidi dev "$P" ch 1 cc 20 127 cc 21 127 cc 22 127 cc 23 127 cc 24 0 cc 60 1
-python3 tools/bench/led-cam.py --camera NexiGo watch --map /tmp/std10-map.json \
+python3 tools/bench/led-cam.py --camera N60 watch --map /tmp/std10-map.json \
   --expect "1=solid,2=flash:250,3=spin:120,4=spin:200,5=flash:600,6=flash:250,7=solid"
 sendmidi dev "$P" ch 1 cc 60 2 cc 23 0
-python3 tools/bench/led-cam.py --camera NexiGo watch --map /tmp/std10-map.json --expect "4=solid,6=spin:150"
+python3 tools/bench/led-cam.py --camera N60 watch --map /tmp/std10-map.json --expect "4=solid,6=spin:150"
 ```
 
 ### Notes

@@ -44,7 +44,7 @@ Speeds are `speed_ms` as configured. Colors aren't checked: look at the `--snap`
 ## Gotchas
 
 - **Camera privacy:** use only the bench camera. Without a saved map and without `--camera`, the tool refuses and lists cameras. If a frame shows a person instead of the pedal, delete it without describing it and use the right `--camera`.
-- **Lighting:** it must not change between calibrating and watching. If `watch` reports well under 30 fps, there's too little light.
+- **Lighting:** room light on and steady. In the dark the rings saturate and bleed into each other, and `selftest` results flip between runs with no code or aim change; if that happens, ask for more light before touching the tool. If `watch` reports well under 30 fps, there's too little light.
 - **Camera disappears mid-run** ("camera stopped delivering frames", or "no camera matching"): check `camgrab --list` (the tool compiles it to the temp dir). A camera dropping off USB usually means a bus-powered hub; ask the user to replug it or power the hub.
 - `selftest` and `calibrate` stop the firmware over the REPL and reload it after (Ctrl-D). They don't change the pedal's files.
 - A DUO/ONE segment display stays blank while idle; a dark pedal may still be running.

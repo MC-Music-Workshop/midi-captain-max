@@ -108,8 +108,8 @@ A webcam watches the pedal while the host drives its LEDs over MIDI. `tools/benc
 
 ### Setup
 
-- A USB webcam aimed straight down at the pedal, with every switch's LEDs in view. A cheap 30 fps webcam is enough. The bench run used a NexiGo HD.
-- A dark room. The LEDs then stand out from the background, and the camera holds 30 fps instead of slowing its shutter.
+- A USB webcam aimed straight down at the pedal, with every switch's LEDs in view. A cheap 30 fps webcam is enough. A dedicated bench camera saves re-aiming (and re-calibrating) a desk webcam every time.
+- Steady lighting: room light on or off both work, as long as it doesn't change during a run (sunlight moving across the desk, a flickering lamp). If `watch` reports well under 30 fps, add light; in the dark some webcams slow their shutter.
 - The Swift toolchain (Xcode or its command line tools), which a Mac that builds the Config Editor already has. Capture runs through `tools/bench/camgrab.swift`, compiled on first use and cached in the temp directory.
 - Camera access for the terminal app: System Settings → Privacy & Security → Camera. The first run asks.
 - The pedal's serial port free (close `screen` and the Config Editor's serial console). `calibrate` uses the REPL.

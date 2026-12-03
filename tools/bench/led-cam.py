@@ -300,7 +300,7 @@ def cmd_calibrate(args):
   shot = Path(args.map).with_suffix(".png")
   write_png(shot, allon, cam.w, cam.h, [led["box"] for led in leds if led])
   if missing:
-    sys.exit(f"FAIL LEDs not seen by the camera: {missing} (check aim and that the room is dark); see {shot}")
+    sys.exit(f"FAIL LEDs not seen by the camera: {missing} (check the aim, and that nothing covers them); see {shot}")
   Path(args.map).write_text(json.dumps(
     {"device": device, "width": cam.w, "height": cam.h, "camera": args.camera, "leds": leds}, indent=1))
   print(f"PASS calibrated {count} LEDs on {device}: {args.map} (boxes drawn on {shot})")

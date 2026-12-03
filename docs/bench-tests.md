@@ -106,7 +106,7 @@ Linux and Windows hosts are untested.
 
 These need a person watching the LEDs or display.
 
-A DUO's segment display stays blank while idle, and its LEDs are dark when the config uses `off_mode: off`, so a dark DUO may still be running fine. Before judging it from the LEDs or a camera, make it show something: press a switch or send a message that lights one.
+A DUO or ONE's segment display stays blank while idle, and its LEDs are dark when the config uses `off_mode: off`, so a dark pedal may still be running fine. Before judging it from the LEDs or a camera, make it show something: press a switch or send a message that lights one.
 
 **How:** this turns on the switch mapped to CC 20 on Ch 1. Use a CC and channel from the pedal's config:
 

@@ -119,7 +119,7 @@ For reverse engineering history, see [docs/midicaptain_reverse_engineering_hando
 - 3 NeoPixels (1 switch × 3 LEDs) on GP7
 - 1 switch input: GP11 (KEY0)
 - 2 DIP switches on GP2–GP3 for mode/page selection
-- Same UART segmented LCD as DUO2 (GP4/GP5, 9600 baud, identical 5-byte frame protocol)
+- Same UART segmented LCD as DUO2 (GP4/GP5, 9600 baud, identical 5-byte frame protocol), and likewise blank while idle
 - No encoder or expression inputs
 
 ### 5-pin DIN MIDI

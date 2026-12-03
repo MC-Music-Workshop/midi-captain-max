@@ -112,6 +112,7 @@ For reverse engineering history, see [docs/midicaptain_reverse_engineering_hando
 - 2 switch inputs: GP11 (KEY0, bottom), GP9 (KEY1, top)
 - 4 DIP switches on GP0–GP3 for mode/page selection
 - **No ST7789 display.** Instead a 3-digit 7-segment LCD driven via UART (GP4 TX, GP5 RX, 9600 baud) using a proprietary frame protocol: `[0xA5, seg1, seg2, seg3, 0x5A]` sent 3× with 40ms inter-frame delay. See `firmware/dev/devices/duo2.py` for the encoding.
+- The LCD stays blank while the pedal sits idle, even when it's powered and running normally. It only shows a value after a press or other activity. A dark DUO (blank LCD, and LEDs off with `off_mode: off`) is not evidence that it's off or hung.
 - No encoder or expression inputs
 
 ### ONE1 (1-switch)

@@ -106,6 +106,16 @@ Linux and Windows hosts are untested.
 
 These need a person watching the LEDs or display.
 
+A DUO's segment display stays blank while idle, and its LEDs are dark when the config uses `off_mode: off`, so a dark DUO may still be running fine. Before judging it from the LEDs or a camera, make it show something: press a switch or send a message that lights one.
+
+**How:** this turns on the switch mapped to CC 20 on Ch 1. Use a CC and channel from the pedal's config:
+
+```bash
+sendmidi dev "Pico Midi Captain- usb_midi.ports[0]" ch 1 cc 20 127
+```
+
+To check whether it's alive without looking, see whether its serial port enumerates: `ls /dev/cu.usbmodem*`.
+
 ### MIDI RX flood (`tools/visibox-flood.sh`)
 
 Simulates Visibox omni-mode LED feedback (#205): notes 60–69 on all 16 channels every ~300 ms, plus 3× bursts on each clip change.

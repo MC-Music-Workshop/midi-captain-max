@@ -346,40 +346,54 @@ pub fn validate_config(json: String) -> Result<(), ConfigError> {
 /// Adafruit USB Vendor ID — all MIDI Captain devices use Adafruit CircuitPython boards
 const ADAFRUIT_VID: u16 = 0x239A;
 
-/// Pull the chip ID out of `boot_out.txt`: the `UID:` line, which our
-/// `boot.py` prints (CircuitPython 8+ also writes it itself). CircuitPython
-/// uses the same ID, as uppercase hex, for the USB serial number.
-fn parse_boot_out_uid(boot_out: &str) -> Option<String> {
-    boot_out
+/// The chip ID of the device at `path` (its drive root, or a file on it such
+/// as `config.json`): the `UID:` line of `boot_out.txt`, which our `boot.py`
+/// prints (CircuitPython 8+ also writes it itself). CircuitPython uses the
+/// same ID for the USB serial number. `None` when there's no `UID:` line:
+/// firmware from before the line was added, or not power-cycled since.
+fn read_device_uid(path: &Path) -> Option<String> {
+    let root = if path.is_dir() { path } else { path.parent()? };
+    fs::read_to_string(root.join("boot_out.txt"))
+        .ok()?
         .lines()
         .find_map(|line| line.trim().strip_prefix("UID:"))
-        .map(|uid| uid.trim().to_ascii_uppercase())
+        .map(|uid| uid.trim().to_string())
         .filter(|uid| !uid.is_empty())
 }
 
-/// The chip ID of the device at `path` (its drive root, or a file on it such
-/// as `config.json`). `None` when `boot_out.txt` has no `UID:` line: firmware
-/// from before the line was added, or not power-cycled since installing it.
-fn read_device_uid(path: &Path) -> Option<String> {
-    let root = if path.is_dir() { path } else { path.parent()? };
-    parse_boot_out_uid(&fs::read_to_string(root.join("boot_out.txt")).ok()?)
+/// Adafruit-VID serial ports as `(port name, USB serial number)`.
+///
+/// On macOS each USB serial device appears as both `/dev/cu.*` and
+/// `/dev/tty.*`; keep `cu.*` (call-up port, doesn't block on carrier detect).
+/// Windows and Linux port names never contain `/tty.`.
+fn adafruit_ports() -> Result<Vec<(String, Option<String>)>, ConfigError> {
+    let ports = serialport::available_ports().map_err(|e| ConfigError {
+        message: format!("Failed to enumerate serial ports: {}", e),
+        details: None,
+    })?;
+    Ok(ports
+        .into_iter()
+        .filter(|p| !p.port_name.contains("/tty."))
+        .filter_map(|p| match p.port_type {
+            serialport::SerialPortType::UsbPort(info) if info.vid == ADAFRUIT_VID => {
+                Some((p.port_name, info.serial_number))
+            }
+            _ => None,
+        })
+        .collect())
 }
 
-/// Pick this device's port from the Adafruit-VID candidates, given as
-/// `(port name, USB serial number)`.
+/// Pick this device's port from `adafruit_ports()`.
 ///
 /// With the device's `uid`, a port whose serial number matches is the one.
 /// A port that reports a *different* serial number is another board and is
 /// never picked. Only ports that report none fall back to the old rule:
 /// exactly one candidate, or refuse rather than restart the wrong board.
-///
-/// On macOS each USB serial device appears as both `/dev/cu.*` and
-/// `/dev/tty.*`; keep `cu.*` (call-up port, doesn't block on carrier detect).
 fn pick_device_port(
     candidates: &[(String, Option<String>)],
     uid: Option<&str>,
 ) -> Result<String, ConfigError> {
-    let mut ports: Vec<&(String, Option<String>)> = match uid {
+    let ports: Vec<&(String, Option<String>)> = match uid {
         Some(uid) => {
             let matched: Vec<_> = candidates
                 .iter()
@@ -393,10 +407,6 @@ fn pick_device_port(
         }
         None => candidates.iter().collect(),
     };
-
-    if ports.iter().any(|(name, _)| name.contains("/cu.")) {
-        ports.retain(|(name, _)| !name.contains("/tty."));
-    }
 
     match ports.len() {
         0 => Err(ConfigError {
@@ -417,22 +427,7 @@ fn pick_device_port(
 
 /// Find the serial port of the device at `device_path`.
 fn find_device_serial_port(device_path: &Path) -> Result<String, ConfigError> {
-    let ports = serialport::available_ports().map_err(|e| ConfigError {
-        message: format!("Failed to enumerate serial ports: {}", e),
-        details: None,
-    })?;
-
-    let candidates: Vec<(String, Option<String>)> = ports
-        .into_iter()
-        .filter_map(|p| match p.port_type {
-            serialport::SerialPortType::UsbPort(info) if info.vid == ADAFRUIT_VID => {
-                Some((p.port_name, info.serial_number))
-            }
-            _ => None,
-        })
-        .collect();
-
-    pick_device_port(&candidates, read_device_uid(device_path).as_deref())
+    pick_device_port(&adafruit_ports()?, read_device_uid(device_path).as_deref())
 }
 
 fn open_device_serial(path: &Path) -> Result<Box<dyn serialport::SerialPort>, ConfigError> {
@@ -738,28 +733,8 @@ pub fn detect_oem_v5_port() -> Result<Option<String>, ConfigError> {
     if !crate::device::scan_devices().is_empty() {
         return Ok(None);
     }
-    let ports = serialport::available_ports().map_err(|e| ConfigError {
-        message: format!("Failed to enumerate serial ports: {}", e),
-        details: None,
-    })?;
-    // Same VID filter + macOS cu/tty dedupe as find_device_serial_port.
-    let mut names: Vec<String> = ports
-        .iter()
-        .filter(|p| {
-            matches!(
-                &p.port_type,
-                serialport::SerialPortType::UsbPort(info) if info.vid == ADAFRUIT_VID
-            )
-        })
-        .map(|p| p.port_name.clone())
-        .collect();
-    if names.iter().any(|n| n.contains("/cu.")) {
-        names.retain(|n| !n.contains("/tty."));
-    }
-    Ok(match names.len() {
-        1 => Some(names.remove(0)),
-        _ => None, // zero, or ambiguous multiple — don't guess.
-    })
+    // Exactly one candidate, else None: zero, or ambiguous multiple — don't guess.
+    Ok(pick_device_port(&adafruit_ports()?, None).ok())
 }
 
 /// Tauri command: put a (confirmed-by-user) OEM FW5+ device into the RP2040
@@ -886,30 +861,28 @@ mod tests {
     }
 
     #[test]
-    fn boot_out_uid_from_boot_py_line() {
-        let text = "Adafruit CircuitPython 7.3.1 on 2022-06-22; Raspberry Pi Pico with rp2040\r\n\
-                    Board ID:raspberry_pi_pico\r\nUID:e6614c311b7a8b2f\r\n🔒 USB drive disabled\r\n";
-        assert_eq!(parse_boot_out_uid(text).as_deref(), Some("E6614C311B7A8B2F"));
-        assert_eq!(parse_boot_out_uid("Board ID:raspberry_pi_pico\n"), None);
-        assert_eq!(parse_boot_out_uid("UID:\n"), None);
-    }
-
-    #[test]
-    fn device_uid_from_root_or_config_path() {
+    fn device_uid_from_boot_out_via_root_or_config_path() {
         let dir = tempfile::tempdir().unwrap();
-        std::fs::write(dir.path().join("boot_out.txt"), "Board ID:x\nUID:ABC123\n").unwrap();
+        let boot_out = dir.path().join("boot_out.txt");
         let config = dir.path().join("config.json");
         std::fs::write(&config, "{}").unwrap();
-        assert_eq!(read_device_uid(dir.path()).as_deref(), Some("ABC123"));
-        assert_eq!(read_device_uid(&config).as_deref(), Some("ABC123"));
+        std::fs::write(
+            &boot_out,
+            "Adafruit CircuitPython 7.3.1 on 2022-06-22; Raspberry Pi Pico with rp2040\r\n\
+             Board ID:raspberry_pi_pico\r\nUID:E6614C311B7A8B2F\r\n🔒 USB drive disabled\r\n",
+        )
+        .unwrap();
+        assert_eq!(read_device_uid(dir.path()).as_deref(), Some("E6614C311B7A8B2F"));
+        assert_eq!(read_device_uid(&config).as_deref(), Some("E6614C311B7A8B2F"));
+
+        std::fs::write(&boot_out, "Board ID:raspberry_pi_pico\nUID:\n").unwrap();
+        assert_eq!(read_device_uid(dir.path()), None);
     }
 
     #[test]
     fn picks_port_matching_uid_among_several() {
         let ports = [
-            port("/dev/tty.usbmodem1101", Some("AAAA")),
             port("/dev/cu.usbmodem1101", Some("AAAA")),
-            port("/dev/tty.usbmodem1201", Some("BBBB")),
             port("/dev/cu.usbmodem1201", Some("BBBB")),
         ];
         assert_eq!(pick_device_port(&ports, Some("bbbb")).unwrap(), "/dev/cu.usbmodem1201");
@@ -923,8 +896,7 @@ mod tests {
 
     #[test]
     fn without_uid_keeps_single_device_rule() {
-        let one = [port("/dev/tty.usbmodem1101", Some("AAAA")), port("/dev/cu.usbmodem1101", Some("AAAA"))];
-        assert_eq!(pick_device_port(&one, None).unwrap(), "/dev/cu.usbmodem1101");
+        assert_eq!(pick_device_port(&[port("COM5", Some("AAAA"))], None).unwrap(), "COM5");
         let two = [port("COM5", Some("AAAA")), port("COM6", Some("BBBB"))];
         assert!(pick_device_port(&two, None).is_err());
     }

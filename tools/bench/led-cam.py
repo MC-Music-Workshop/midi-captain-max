@@ -33,6 +33,8 @@ HERE = Path(__file__).resolve().parent
 CAMGRAB_SRC = HERE / "camgrab.swift"
 LEDS_PER_SWITCH = 3
 MIN_SWING = 30          # 0-255 channel swing that counts as an LED changing
+MOVING_FRACTION = 0.35  # ...and at least this much of its calibrated dark->lit range: a solid
+                        # LED near saturation jitters ~25 levels, camera drift ~25% of the range
 LIT_FRACTION = 0.25     # of the calibrated dark->lit range, above which an LED counts as lit
 SAME_PHASE = 0.2        # LEDs whose rises are within this fraction of a period flash together
 MAPS = Path.home() / ".cache" / "midi-captain" / "led-cam"
@@ -74,11 +76,12 @@ def classify(leds, dark, lit):
   Returns {"look": off|solid|flash|spin|changing, "speed_ms", "period_ms"}.
   """
   waves = [led_wave(s) for s in leds]
-  moving = [w for w in waves if w["swing"] >= MIN_SWING]
-  if not moving:
+  # Is the switch changing at all? Then time every LED that moves: in a spin, a box
+  # that also catches its neighbors' light can swing well under MOVING_FRACTION.
+  if not any(w["swing"] >= max(MIN_SWING, MOVING_FRACTION * (hi - lo)) for w, lo, hi in zip(waves, dark, lit)):
     on = any(w["level"] > lo + LIT_FRACTION * (hi - lo) for w, lo, hi in zip(waves, dark, lit))
     return {"look": "solid" if on else "off", "speed_ms": None, "period_ms": None}
-  periodic = [w for w in moving if w["period"]]
+  periodic = [w for w in waves if w["swing"] >= MIN_SWING and w["period"]]
   if not periodic:
     return {"look": "changing", "speed_ms": None, "period_ms": None}
   period = median([w["period"] for w in periodic])

@@ -44,6 +44,25 @@ def test_off_and_solid():
   assert led_cam.classify(trace([(RED, WHITE, (20, 200, 40))], 250), DARK, LIT)["look"] == "solid"
 
 
+def test_solid_with_camera_jitter_and_drift_stays_solid():
+  # Measured on the bench: a solid LED near saturation jitters ~27 levels frame to
+  # frame, and camera gain drifts ~40 after the scene brightens. Neither is a flash.
+  leds = [[(n / 30, (v, v, v)) for n in range(120)
+           for v in [max(0, 245 - min(n, 12) * 3 - (n * 7919 + k * 31) % 28)]] for k in range(3)]
+  assert led_cam.classify(leds, DARK, LIT)["look"] == "solid"
+
+
+def test_spin_where_two_boxes_barely_change():
+  # Measured on the bench (oblique camera): during a 300 ms spin two of a switch's
+  # boxes swung only ~30% of their calibrated range. Their timing still shows the spin.
+  peaks = (80, 200, 75)
+  leds = [[(n / 30, (v, v, v)) for n in range(120)
+           for v in [peaks[k] if int(n / 30 * 1000 / 300) % 3 == k else 5]] for k in range(3)]
+  res = led_cam.classify(leds, DARK, LIT)
+  assert res["look"] == "spin"
+  assert led_cam.check(res, "spin", 300)
+
+
 @pytest.mark.parametrize("speed", [250, 600, 150])
 def test_flash_speed(speed):
   res = led_cam.classify(trace(flash((RED, RED, RED)), speed), DARK, LIT)

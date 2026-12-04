@@ -488,7 +488,7 @@ def run_selftest(cam, repl, m):
 
 
 def cmd_snap(args):
-  cam = Camera(default_camera(args.camera), args.width, args.height)
+  cam = Camera(default_camera(args.camera))
   write_png(args.out, cam.settled(), cam.w, cam.h)
   cam.close()
   print(f"saved {args.out}")
@@ -496,7 +496,7 @@ def cmd_snap(args):
 
 def cmd_calibrate(args):
   camera = default_camera(args.camera)
-  cam = Camera(camera, args.width, args.height)
+  cam = Camera(camera)
   repl, device, count = open_pedal(args.serial)
   try:
     leds, missing, allon = locate_leds(cam, repl, count)
@@ -555,8 +555,6 @@ def cmd_watch(args):
 def main():
   ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
   ap.add_argument("--camera", help="camera name (part of it); default: the camera from the last calibration")
-  ap.add_argument("--width", type=int, default=1280)
-  ap.add_argument("--height", type=int, default=720)
   sub = ap.add_subparsers(dest="cmd", required=True)
   p = sub.add_parser("snap", help="save one frame")
   p.add_argument("out")

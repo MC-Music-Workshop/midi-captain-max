@@ -7,6 +7,8 @@ STD10: switch index 1 is footswitch 1, whose three LEDs are pixels 0..2.
 
 import json
 
+import pytest
+
 from tests.firmware_harness import FW, ControlChange
 from core.colors import COLORS, dim_color
 
@@ -63,14 +65,15 @@ def test_spin_animation(boot):
     assert sw1(pedal) == [B, OFF, OFF]
 
 
-def test_duo_spin_runs_clockwise(boot):
-    # DUO2 rings are chained counter-clockwise; LED_RING puts LED 2 on the ring's
-    # third pixel, so the lit LED still steps clockwise.
-    pedal = boot({"device": "duo2", "pages": [{"buttons": [
-        {"label": "S", "cc": 20, "color": "blue", "off_mode": "off",
-         "led_on": {"animation": "spin", "speed_ms": 100}},
-        {"label": "2", "cc": 21, "color": "white"}]}]})
-    pedal.tap(0)  # no encoder push on the DUO: switch 0 is footswitch 1
+@pytest.mark.parametrize("device, switches", [("duo2", 2), ("one1", 1)])
+def test_duo_and_one_spin_runs_clockwise(boot, device, switches):
+    # DUO2/ONE1 rings are chained counter-clockwise; LED_RING puts LED 2 on the
+    # ring's third pixel, so the lit LED still steps clockwise.
+    btns = [{"label": "S", "cc": 20, "color": "blue", "off_mode": "off",
+             "led_on": {"animation": "spin", "speed_ms": 100}}]
+    btns += [{"label": str(i + 2), "cc": 21 + i, "color": "white"} for i in range(switches - 1)]
+    pedal = boot({"device": device, "pages": [{"buttons": btns}]})
+    pedal.tap(0)  # no encoder push: switch 0 is footswitch 1
     assert sw1(pedal) == [B, OFF, OFF]
     pedal.advance(0.1)
     assert sw1(pedal) == [OFF, OFF, B]

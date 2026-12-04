@@ -19,6 +19,10 @@ import board
 # NeoPixels
 LED_PIN = board.GP7
 LED_COUNT = 3  # 1 switch * 3 LEDs
+# Same architecture as the DUO2, so the ring is taken to be chained
+# counter-clockwise like the DUO's (not yet seen on hardware). Listed clockwise
+# here, so LED styles (custom colors, Spin) turn the same way on every pedal.
+LED_RING = (0, 2, 1)
 
 # Footswitches - GPIO pins in index order
 # Note: No encoder on ONE1, so no index 0

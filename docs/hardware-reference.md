@@ -387,6 +387,7 @@ Flipping a DIP switch changes its pin from LOW → HIGH.
 - **Pin:** GP7 (same as all other devices)
 - **Count:** 3 (3 LEDs for the single switch)
 - **Chain Order:** LEDs 0-2 map to KEY0
+- **Per-Switch:** same architecture as the DUO2, so taken to be chained counter-clockwise like it (not yet seen on hardware); `devices/one1.py` sets `LED_RING = (0, 2, 1)`
 
 ### Display (Segmented LCD via UART)
 

@@ -146,7 +146,7 @@ Always include `"device"` in `config.json` for NANO4, DUO2, and ONE1.
 
 When adding a new device, update ALL of these (copy-paste between variants is the #1 source of bugs):
 
-1. `firmware/dev/devices/{device}.py` — pin definitions, LED count, `switch_to_led()`
+1. `firmware/dev/devices/{device}.py` — pin definitions, LED count, `switch_to_led()`, and `LED_RING` if each switch's three LEDs are chained counter-clockwise (the DUO2/ONE1 family; the STD10/Mini6/NANO4 family uses the clockwise default in `code.py`)
 2. `firmware/dev/config-{device}.json` — template config
 3. `firmware/dev/code.py` — device detection allow-list + module import block
 4. `firmware/dev/boot.py` — boot switch pin if different from GP1

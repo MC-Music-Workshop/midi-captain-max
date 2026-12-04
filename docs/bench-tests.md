@@ -114,7 +114,7 @@ A webcam watches the pedal while the host drives its LEDs over MIDI. `tools/benc
 - Camera access for the terminal app: System Settings → Privacy & Security → Camera. The first run asks.
 - The pedal's serial port free (close `screen` and the Config Editor's serial console). `calibrate` uses the REPL.
 
-Pick the camera with `--camera` (a substring of its name). Otherwise the first camera is used, which can be the Mac's own.
+Pick the camera with `--camera` (a substring of its name). Without it, the tool uses the camera from the last calibration, or lists the cameras and stops, so it never silently picks the Mac's own.
 
 ### How
 

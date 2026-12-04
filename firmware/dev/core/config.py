@@ -426,7 +426,7 @@ def validate_led_style(style):
         if len(names) == 3:
             out["pixels"] = names
     animation = style.get("animation", "solid")
-    if animation in ("flash", "spin"):
+    if animation in ("flash", "spin", "spin_ccw"):
         out["animation"] = animation
         speed = style.get("speed_ms", LED_SPEED_MS_DEFAULT)
         if not isinstance(speed, int) or isinstance(speed, bool):

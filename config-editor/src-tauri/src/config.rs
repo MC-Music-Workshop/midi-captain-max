@@ -59,6 +59,8 @@ pub enum LedAnimation {
     Solid,
     Flash,
     Spin,
+    #[serde(rename = "spin_ccw")]
+    SpinCcw,
 }
 
 /// Per-LED colors and animation for one switch state (`led_on` / `led_off` on a
@@ -2154,7 +2156,7 @@ mod tests {
             "pages": [{"buttons": [
                 {"label": "X", "color": "green", "cc": 20,
                  "led_on": {"pixels": ["red", "off", "white"], "animation": "spin", "speed_ms": 120},
-                 "led_off": {"animation": "flash"}}
+                 "led_off": {"animation": "spin_ccw"}}
             ]}],
             "active_page": 0
         }"#;
@@ -2167,7 +2169,7 @@ mod tests {
         assert_eq!(b.led_off.as_ref().unwrap().pixels, None);
         config.validate().unwrap();
         let out = serde_json::to_value(&config).unwrap();
-        assert_eq!(out["pages"][0]["buttons"][0]["led_off"], serde_json::json!({"animation": "flash"}));
+        assert_eq!(out["pages"][0]["buttons"][0]["led_off"], serde_json::json!({"animation": "spin_ccw"}));
         assert!(out["pages"][0]["buttons"][0]["led_on"]["pixels"].is_array());
     }
 

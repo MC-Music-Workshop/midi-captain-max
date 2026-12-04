@@ -728,10 +728,10 @@ function ccStepFields(btn: ButtonLike): Partial<ButtonLike> {
 }
 
 // Save shape of a LedStyle: 'solid' is the default animation and speed_ms only
-// applies to flash/spin, so both drop; an all-default style drops entirely.
+// applies to moving animations, so both drop; an all-default style drops entirely.
 export function normalizeLedStyle(style: LedStyle | undefined): LedStyle | undefined {
   if (!style) return undefined;
-  const moving = style.animation === 'flash' || style.animation === 'spin';
+  const moving = style.animation !== undefined && style.animation !== 'solid';
   const out: LedStyle = {
     ...(style.pixels !== undefined && { pixels: style.pixels }),
     ...(moving && { animation: style.animation }),

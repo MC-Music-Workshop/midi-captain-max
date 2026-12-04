@@ -4,7 +4,7 @@ Every footswitch has a ring of **three LEDs**. Normally all three show the butto
 
 - **Custom colors**: give each of the three LEDs its own color, e.g. red, white, green. Any of them can be `off`.
 - **Flash**: the LEDs blink on and off.
-- **Spin**: the colors rotate around the ring. With one color, a single lit LED chases around.
+- **Spin**: the colors rotate around the ring, clockwise or counter-clockwise. With one color, a single lit LED chases around.
 
 LED styles change the LEDs only. The switch's tile on the screen keeps following **LED Color**.
 
@@ -25,7 +25,7 @@ Each box has:
 |---|---|
 | preview | a ring of three dots, laid out like the LEDs around the switch, that plays exactly what the pedal will show |
 | **Custom colors** | tick to pick each LED's color. Unticked, the state's usual color fills all three LEDs |
-| **Animation** | **Solid**, **Flash** or **Spin** |
+| **Animation** | **Solid**, **Flash**, **Spin clockwise** or **Spin counter-clockwise** |
 | **Speed (ms)** | Flash: how long the LEDs stay on, and then off. Spin: how long each position lasts. 50–5000, default 250 |
 
 You can add an animation without custom colors: a red button with **LED when on** set to **Flash** simply blinks red.
@@ -55,9 +55,9 @@ Because a host can pick a keytimes entry with **Listen CC** and **Receive value*
 
 ## Scenarios
 
-**Looper track.** A Keytimes button with **Listen CC** set to the looper's state output. Entry 1 (Receive value 1, label `REC`): Custom colors red/red/red, **Flash** at 250 ms. Entry 2 (value 2, `PLAY`): Color green, **Spin** at 150 ms. Entry 3 (value 0, `STOP`): Color white, dim. The pedal now shows recording, playing and stopped at a glance on a dark stage.
+**Looper track.** A Keytimes button with **Listen CC** set to the looper's state output. Entry 1 (Receive value 1, label `REC`): Custom colors red/red/red, **Flash** at 250 ms. Entry 2 (value 2, `PLAY`): Color green, **Spin clockwise** at 150 ms. Entry 3 (value 0, `STOP`): Color white, dim. The pedal now shows recording, playing and stopped at a glance on a dark stage.
 
-**Two-tone patch indicator.** **LED when on**: Custom colors blue / white / blue, **Spin** at 200. **LED when off**: Custom colors off / white / off. Off shows a single white LED; on spins.
+**Two-tone patch indicator.** **LED when on**: Custom colors blue / white / blue, **Spin clockwise** at 200. **LED when off**: Custom colors off / white / off. Off shows a single white LED; on spins.
 
 **"Armed" reminder.** Leave **LED when on** alone and set **LED when off** to Custom colors orange / off / orange with **Flash** at 600, so a disarmed effect keeps nudging you.
 

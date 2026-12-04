@@ -168,6 +168,10 @@ def detect_device_type():
 DETECTED_DEVICE = detect_device_type()
 print(f"Hardware detected: {DETECTED_DEVICE}")
 
+# A switch's three pixels in clockwise order around its ring; a device wired
+# the other way (DUO2) overrides it.
+LED_RING = (0, 1, 2)
+
 # Now load appropriate device module
 if DETECTED_DEVICE == "one1":
     from devices.one1 import (
@@ -183,7 +187,7 @@ if DETECTED_DEVICE == "one1":
     HAS_EXPRESSION = False
 elif DETECTED_DEVICE == "duo2":
     from devices.duo2 import (
-        LED_PIN, LED_COUNT, SWITCH_PINS, switch_to_led,
+        LED_PIN, LED_COUNT, LED_RING, SWITCH_PINS, switch_to_led,
         ENCODER_A_PIN, ENCODER_B_PIN, EXP1_PIN, EXP2_PIN, BATTERY_PIN,
         SEG_DISPLAY_TX_PIN, SEG_DISPLAY_RX_PIN, SEG_DISPLAY_BAUDRATE,
         SEG_DISPLAY_HEADER, SEG_DISPLAY_FOOTER,
@@ -847,8 +851,9 @@ def set_button_state(switch_idx, on):
 def _write_led_frame(led_idx, frame):
     base = led_idx * 3
     for j in range(3):
-        if base + j < LED_COUNT:
-            pixels[base + j] = frame[j]
+        p = base + LED_RING[j]
+        if p < LED_COUNT:
+            pixels[p] = frame[j]
 
 
 def paint_led(led_idx, pattern, animation, speed_ms):

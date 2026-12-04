@@ -202,9 +202,9 @@
     },
     "LedAnimation": {
       "type": "string",
-      "enum": ["solid", "flash", "spin"],
+      "enum": ["solid", "flash", "spin", "spin_ccw"],
       "default": "solid",
-      "description": "How a switch's three LEDs move. 'solid' = steady. 'flash' = the pattern blinks on and off, speed_ms on then speed_ms off. 'spin' = the pattern rotates one LED position every speed_ms; when all three LEDs share one color, a single lit LED chases around the ring."
+      "description": "How a switch's three LEDs move. 'solid' = steady. 'flash' = the pattern blinks on and off, speed_ms on then speed_ms off. 'spin' = the pattern rotates clockwise one LED position every speed_ms; when all three LEDs share one color, a single lit LED chases around the ring. 'spin_ccw' = the same, counter-clockwise."
     },
     "LedStyle": {
       "type": "object",

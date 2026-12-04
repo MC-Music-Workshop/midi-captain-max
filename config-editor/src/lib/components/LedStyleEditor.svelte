@@ -83,7 +83,9 @@
     if (!moving || dark) return [base];
     if (animation === 'flash') return [base, ['off', 'off', 'off']];
     const p = base[0] === base[1] && base[1] === base[2] ? [base[0], 'off', 'off'] as CycleEntryColor[] : base;
-    return [p, [p[2], p[0], p[1]], [p[1], p[2], p[0]]];
+    const cw: CycleEntryColor[] = [p[2], p[0], p[1]];
+    const ccw: CycleEntryColor[] = [p[1], p[2], p[0]];
+    return animation === 'spin' ? [p, cw, ccw] : [p, ccw, cw];
   });
 
   let tick = $state(0);
@@ -103,7 +105,7 @@
 <fieldset class="led-style" {title}>
   <legend class="led-legend">{legend}</legend>
 
-  <!-- A ring like the pedal's: LEDs 1-3 sit left, right, bottom (docs/hardware-reference.md), so Spin runs clockwise. -->
+  <!-- A ring like the pedal's: LEDs 1-3 go clockwise (left, right, bottom), as the firmware's LED_RING keeps them on every pedal. -->
   <span class="led-preview" aria-hidden="true">
     {#each shown as c, i (i)}
       <span class="led-dot" class:dim={baseDim && c !== 'off'} style="background: {cssColor(c)}; --angle: {i * 120 - 60}deg"></span>
@@ -133,7 +135,7 @@
   <label class="inline" for={`${idPrefix}-animation`}>Animation:</label>
   <select id={`${idPrefix}-animation`} class="led-select" class:error={!!animationError}
           value={animation} {disabled}
-          title="Solid: steady. Flash: blinks on and off. Spin: the colors rotate around the ring (one color spins as a single lit LED)."
+          title="Solid: steady. Flash: blinks on and off. Spin: the colors rotate around the ring, clockwise or counter-clockwise (one color spins as a single lit LED)."
           onchange={(e) => setAnimation((e.target as HTMLSelectElement).value as LedAnimation)}>
     {#each ANIMATIONS as a}
       <option value={a}>{LED_ANIMATION_LABELS[a]}</option>

@@ -506,6 +506,7 @@ describe('per-LED style normalization (led_on / led_off / entry led)', () => {
     expect(normalizeLedStyle({ pixels: ['red', 'off', 'blue'], animation: 'solid', speed_ms: 300 }))
       .toEqual({ pixels: ['red', 'off', 'blue'] });
     expect(normalizeLedStyle({ animation: 'spin', speed_ms: 300 })).toEqual({ animation: 'spin', speed_ms: 300 });
+    expect(normalizeLedStyle({ animation: 'spin_ccw', speed_ms: 300 })).toEqual({ animation: 'spin_ccw', speed_ms: 300 });
     expect(normalizeLedStyle({ animation: 'flash' })).toEqual({ animation: 'flash' });
   });
 

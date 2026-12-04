@@ -54,7 +54,8 @@ export type LedAnimation = NonNullable<LedStyle['animation']>;
 export const LED_ANIMATION_LABELS = {
   solid: 'Solid',
   flash: 'Flash',
-  spin:  'Spin',
+  spin:  'Spin clockwise',
+  spin_ccw: 'Spin counter-clockwise',
 } as const satisfies Record<LedAnimation, string>;
 
 // Human-readable labels for every message type.

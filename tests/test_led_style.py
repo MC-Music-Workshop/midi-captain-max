@@ -41,9 +41,15 @@ def test_spin_uniform_pattern_chases_one_led():
     assert style_frames((B, B, B), "spin") == ((B, OFF, OFF), (OFF, B, OFF), (OFF, OFF, B))
 
 
+def test_spin_ccw_rotates_the_other_way():
+    assert style_frames(RWG, "spin_ccw") == (RWG, (W, G, R), (G, R, W))
+    assert style_frames((B, B, B), "spin_ccw") == ((B, OFF, OFF), (OFF, OFF, B), (OFF, B, OFF))
+
+
 def test_dark_pattern_never_animates():
     assert style_frames((OFF, OFF, OFF), "flash") == ((OFF, OFF, OFF),)
     assert style_frames((OFF, OFF, OFF), "spin") == ((OFF, OFF, OFF),)
+    assert style_frames((OFF, OFF, OFF), "spin_ccw") == ((OFF, OFF, OFF),)
 
 
 def test_frame_index_steps_every_speed_ms():
@@ -142,6 +148,10 @@ def test_keytimes_long_overlay_long_pixels_decorate_short():
 def test_validate_led_style_full():
     assert validate_led_style({"pixels": ["Red", "white", "OFF"], "animation": "spin", "speed_ms": 120}) == {
         "pixels": ["red", "white", "off"], "animation": "spin", "speed_ms": 120}
+
+
+def test_validate_led_style_keeps_spin_ccw():
+    assert validate_led_style({"animation": "spin_ccw"}) == {"animation": "spin_ccw", "speed_ms": 250}
 
 
 def test_validate_led_style_clamps_and_defaults_speed():

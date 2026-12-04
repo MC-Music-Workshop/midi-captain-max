@@ -408,7 +408,7 @@ export interface LedOn {
   /**
    * Animation for this state. Default: 'solid'.
    */
-  animation?: "solid" | "flash" | "spin";
+  animation?: "solid" | "flash" | "spin" | "spin_ccw";
   /**
    * Animation step in milliseconds: the on (and off) time for 'flash', the time per position for 'spin'. Ignored for 'solid'. Default: 250.
    */
@@ -428,7 +428,7 @@ export interface LedOff {
   /**
    * Animation for this state. Default: 'solid'.
    */
-  animation?: "solid" | "flash" | "spin";
+  animation?: "solid" | "flash" | "spin" | "spin_ccw";
   /**
    * Animation step in milliseconds: the on (and off) time for 'flash', the time per position for 'spin'. Ignored for 'solid'. Default: 250.
    */
@@ -500,7 +500,7 @@ export interface LedStyle {
   /**
    * Animation for this state. Default: 'solid'.
    */
-  animation?: "solid" | "flash" | "spin";
+  animation?: "solid" | "flash" | "spin" | "spin_ccw";
   /**
    * Animation step in milliseconds: the on (and off) time for 'flash', the time per position for 'spin'. Ignored for 'solid'. Default: 250.
    */

@@ -63,6 +63,21 @@ def test_spin_animation(boot):
     assert sw1(pedal) == [B, OFF, OFF]
 
 
+def test_duo_spin_runs_clockwise(boot):
+    # DUO2 rings are chained counter-clockwise; LED_RING puts LED 2 on the ring's
+    # third pixel, so the lit LED still steps clockwise.
+    pedal = boot({"device": "duo2", "pages": [{"buttons": [
+        {"label": "S", "cc": 20, "color": "blue", "off_mode": "off",
+         "led_on": {"animation": "spin", "speed_ms": 100}},
+        {"label": "2", "cc": 21, "color": "white"}]}]})
+    pedal.tap(0)  # no encoder push on the DUO: switch 0 is footswitch 1
+    assert sw1(pedal) == [B, OFF, OFF]
+    pedal.advance(0.1)
+    assert sw1(pedal) == [OFF, OFF, B]
+    pedal.advance(0.1)
+    assert sw1(pedal) == [OFF, B, OFF]
+
+
 def test_led_off_style_animates_at_boot(boot):
     pedal = boot(std10({"label": "O", "cc": 20, "color": "white",
                         "led_off": {"pixels": ["green", "off", "green"], "animation": "flash", "speed_ms": 500}}))

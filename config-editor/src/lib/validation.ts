@@ -127,10 +127,10 @@ function validateLedStyle(style: LedStyle | undefined, path: string, errors: Map
       errors.set(`${path}.pixels`, 'Pick a color (or off) for each of the 3 LEDs');
     }
   }
-  if (style.animation !== undefined && !['solid', 'flash', 'spin'].includes(style.animation)) {
-    errors.set(`${path}.animation`, 'Animation must be solid, flash or spin');
+  if (style.animation !== undefined && !['solid', 'flash', 'spin', 'spin_ccw'].includes(style.animation)) {
+    errors.set(`${path}.animation`, 'Animation must be solid, flash, spin or spin_ccw');
   }
-  if (style.speed_ms !== undefined && (style.animation === 'flash' || style.animation === 'spin')) {
+  if (style.speed_ms !== undefined && style.animation !== undefined && style.animation !== 'solid') {
     const e = validators.ledSpeedMs(style.speed_ms);
     if (e) errors.set(`${path}.speed_ms`, e);
   }

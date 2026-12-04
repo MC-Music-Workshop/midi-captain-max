@@ -3,7 +3,7 @@ Per-LED colors and animations for a switch's three NeoPixels.
 
 A "style" is a validated LedStyle dict (see config.schema.json and
 core/config.py::validate_led_style): optional `pixels` (three color names),
-`animation` ("solid" | "flash" | "spin") and `speed_ms`.
+`animation` ("solid" | "flash" | "spin" | "spin_ccw") and `speed_ms`.
 
 Pure logic, no hardware: code.py turns a style into a pattern and frames once
 per state change, then update_led_animations() only picks the current frame.
@@ -17,7 +17,7 @@ from core.colors import (
     get_off_color,
 )
 
-ANIMATIONS = ("solid", "flash", "spin")
+ANIMATIONS = ("solid", "flash", "spin", "spin_ccw")
 SPEED_MS_DEFAULT = 250
 SPEED_MS_MIN = 50
 SPEED_MS_MAX = 5000
@@ -48,22 +48,23 @@ def style_frames(pattern, animation):
 
     solid -> one frame (no animation work in the main loop)
     flash -> pattern, then all-off
-    spin  -> the pattern rotated one position per frame. A uniform pattern
-             would look solid when rotated, so it spins as one lit LED.
+    spin  -> the pattern rotated one position per frame, clockwise (LED 1 ->
+             2 -> 3; code.py's LED_RING keeps that clockwise on every pedal).
+             A uniform pattern would look solid when rotated, so it spins as
+             one lit LED.
+    spin_ccw -> the same, counter-clockwise.
     A dark pattern never animates: there's nothing to see.
     """
     pattern = tuple(pattern)
-    if animation not in ("flash", "spin") or pattern == (_OFF, _OFF, _OFF):
+    if animation not in ("flash", "spin", "spin_ccw") or pattern == (_OFF, _OFF, _OFF):
         return (pattern,)
     if animation == "flash":
         return (pattern, (_OFF, _OFF, _OFF))
     if pattern[0] == pattern[1] == pattern[2]:
         pattern = (pattern[0], _OFF, _OFF)
-    return (
-        pattern,
-        (pattern[2], pattern[0], pattern[1]),
-        (pattern[1], pattern[2], pattern[0]),
-    )
+    cw = (pattern[2], pattern[0], pattern[1])
+    ccw = (pattern[1], pattern[2], pattern[0])
+    return (pattern, cw, ccw) if animation == "spin" else (pattern, ccw, cw)
 
 
 def frame_index(start, now, speed_ms, frame_count):

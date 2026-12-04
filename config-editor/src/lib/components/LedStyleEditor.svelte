@@ -148,6 +148,10 @@
            onchange={setSpeed} />
   {/if}
 
+  {#if moving && dark}
+    <span class="led-hint">All three LEDs are dark, so there's nothing to {animation}.</span>
+  {/if}
+
   {#if pixelsError || animationError || speedError}
     <span class="led-error">{pixelsError ?? animationError ?? speedError}</span>
   {/if}
@@ -215,10 +219,18 @@
     background: #fef0f0;
   }
 
-  .led-error {
+  .led-error, .led-hint {
     flex-basis: 100%;
-    color: #c00;
     font-size: 0.75rem;
+  }
+
+  .led-error {
+    color: #c00;
+  }
+
+  .led-hint {
+    color: #888;
+    font-style: italic;
   }
 
   .visually-hidden {

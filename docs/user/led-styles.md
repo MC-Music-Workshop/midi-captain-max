@@ -30,6 +30,8 @@ Each box has:
 
 You can add an animation without custom colors: a red button with **LED when on** set to **Flash** simply blinks red.
 
+An animation needs at least one lit LED. With **LED Off Mode: off** and no custom colors, **LED when off** is dark, so **Flash** or **Spin** there shows nothing. Tick **Custom colors**, or set **LED Off Mode** to dim.
+
 ## How the off state is worked out
 
 When **LED when off** has custom colors, those are shown at full brightness and **LED Off Color** and **LED Off Mode** are ignored. Otherwise the pedal uses, in order:
@@ -42,7 +44,7 @@ An animation on **LED when on** never carries over to the off state. Give **LED 
 
 ## Keytimes entries
 
-An entry's **LEDs** box follows the same tap/hold rules as its **Color**. The most recent press owns the LEDs, and **Long-press color overrides short-press color** keeps a hold's look on top. An entry with custom colors counts as having a color, even if its Color is left on `(inherit)`. Ticking **dim** dims the custom colors too. A tap entry with Color `off` still turns the LEDs off, whatever its LEDs box says.
+An entry's **LEDs** box follows the same tap/hold rules as its **Color**. The most recent press owns the LEDs, and **Long-press color overrides short-press color** keeps a hold's look on top. An entry with custom colors counts as having a color, even if its Color is left on `(inherit)`. Ticking **dim** dims the custom colors too. A tap entry with Color `off` always turns the LEDs off, so it has no LEDs box. A hold entry with Color `off` sets no color, so its LEDs show the button's **LED Color**.
 
 Because a host can pick a keytimes entry with **Listen CC** and **Receive value** (see [Inbound MIDI](./inbound-midi.md)), the host can choose the animation as well as the color.
 

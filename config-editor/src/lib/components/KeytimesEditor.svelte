@@ -39,15 +39,10 @@
     updateField(`${buttonPath}.${cycle}[${entryIndex}].led`, style);
   }
 
-  // What the entry's three LEDs show without custom colors: its color (or the
-  // button's), dark for 'off'.
+  // What the entry's three LEDs show without custom colors: its color, else the
+  // button's. A hold entry's 'off' sets no color, so the pedal shows the button's
+  // (core/colors.py); a tap entry's 'off' has no LEDs box.
   function entryFallback(entry: KeytimesEntry): CycleEntryColor[] {
-    const c = (entry.color ?? button.color ?? 'white') as CycleEntryColor;
-    return [c, c, c];
-  }
-
-  // Custom colors start from the entry's color; 'off' would seed three dark LEDs.
-  function entrySeed(entry: KeytimesEntry): CycleEntryColor[] {
     const c = (entry.color && entry.color !== 'off' ? entry.color : button.color ?? 'white') as CycleEntryColor;
     return [c, c, c];
   }
@@ -223,18 +218,18 @@
             </button>
           </div>
 
-          {#if hasLed}
+          <!-- A tap entry with Color 'off' always keeps the LEDs dark, so its LEDs box would do nothing. -->
+          {#if hasLed && !(cycle === 'short' && entry.color === 'off')}
             <div class="kt-entry-led">
               <LedStyleEditor
                 idPrefix={`${idPrefix}-${cycle}-${ei}-led`}
                 legend="LEDs"
                 style={entry.led}
                 fallbackPixels={entryFallback(entry)}
-                seedPixels={entrySeed(entry)}
                 fallbackDim={entry.dim ?? false}
                 pixelsDim={entry.dim ?? false}
                 errorPath={`${buttonPath}.${cycle}[${ei}].led`}
-                title="Per-LED colors and animation while this entry owns the LED. Dim applies to custom colors too; a short entry with Color 'off' keeps the LEDs dark."
+                title="Per-LED colors and animation while this entry owns the LED. Dim applies to custom colors too."
                 onchange={(s) => setEntryLed(cycle as 'short' | 'long', ei, s)}
               />
             </div>

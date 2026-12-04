@@ -48,8 +48,9 @@ SELFTEST_SECONDS = 5
 # Lighting the pattern brightens the scene, and the webcam keeps adapting (exposure, gain,
 # white balance) for over a second, enough to read a solid LED as changing.
 SELFTEST_SETTLE = 3
-# Cycled across switches by selftest_rounds(); spin and flash first so small pedals see them.
-SELFTEST_LOOKS = ["spin:150", "flash:250", "solid", "off", "spin:300",
+# Cycled across switches by selftest_rounds(); spin and flash first so small pedals see them,
+# then off beside a flash: one switch's glow can reach a dark neighbor (the DUO's, in a dark room).
+SELFTEST_LOOKS = ["spin:150", "flash:250", "off", "solid", "spin:300",
                   "flash:600", "spin:120", "flash:150", "solid", "off"]
 
 
@@ -541,7 +542,8 @@ def cmd_selftest(args):
     release_pedal(repl)
   if not ok:
     sys.exit(f"FAIL the camera didn't read the known patterns back. If the camera or pedal moved, "
-             f"recalibrate: tools/bench/led-cam.py calibrate --serial {args.serial}")
+             f"recalibrate: tools/bench/led-cam.py calibrate --serial {args.serial}. If a switch that "
+             f"should be off reads as its neighbor's look, the neighbor's glow is reaching it: add light.")
   print(f"PASS {device} camera map still lines up")
 
 

@@ -115,4 +115,6 @@ def test_selftest_rounds_show_every_look_and_light_every_switch():
     assert all(set(r) == set(range(1, switches + 1)) for r in rounds)
     lit = {sw for r in rounds for sw, (look, _) in r.items() if look != "off"}
     assert lit == set(range(1, switches + 1)), switches
+    if switches > 1:  # a dark switch beside a flashing one, whose glow can reach it
+      assert any({"off", "flash"} <= {look for look, _ in r.values()} for r in rounds), switches
   assert len(led_cam.selftest_rounds(10)) == 2

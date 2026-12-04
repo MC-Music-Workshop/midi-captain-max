@@ -303,7 +303,7 @@ def find_led(before, lit, after, w, h, step=2):
   """Box around what brightened when the LED turned on and dimmed again when it
   turned off (sampled grid, brightest channel). Requiring both rejects changes
   elsewhere in the frame, like a running pedal redrawing its screen."""
-  pts, peak = [], 0
+  pts = []
   for y in range(0, h, step):
     for x in range(0, w, step):
       i = (y * w + x) * 4
@@ -311,21 +311,12 @@ def find_led(before, lit, after, w, h, step=2):
               max(lit[i + c] - after[i + c] for c in range(3)))
       if d > 0:
         pts.append((x, y, d))
-        peak = max(peak, d)
+  # Keep only the blob around the strongest change, so stray changes elsewhere
+  # in the frame can't drag the centroid off the LED.
+  px, py, peak = max(pts, key=lambda pt: pt[2], default=(0, 0, 0))
   if peak < 40:
     return None
-  # Keep only the blob around the strongest change, so stray changes elsewhere
-  # in the frame can't drag the centroid off the LED. A saturated LED ties with
-  # any saturated glint, so anchor on the 90-px area with the most change, not
-  # on the first brightest pixel.
-  cells = {}
-  for x, y, d in pts:
-    if d >= peak * 0.5:
-      cells[x // 30, y // 30] = cells.get((x // 30, y // 30), 0) + d
-  best = max(cells, key=lambda c: sum(cells.get((c[0] + i, c[1] + j), 0) for i in (-1, 0, 1) for j in (-1, 0, 1)))
-  near = [(x, y, d) for x, y, d in pts if abs(x // 30 - best[0]) <= 1 and abs(y // 30 - best[1]) <= 1]
-  px, py, _ = max(near, key=lambda pt: pt[2])
-  hot = [(x, y, d) for x, y, d in pts if d >= peak * 0.5 and abs(x - px) <= 30 and abs(y - py) <= 30]
+  hot =[(x, y, d) for x, y, d in pts if d >= peak * 0.5 and abs(x - px) <= 30 and abs(y - py) <= 30]
   tot = sum(d for _, _, d in hot)
   cx = sum(x * d for x, _, d in hot) / tot
   cy = sum(y * d for _, y, d in hot) / tot
@@ -335,9 +326,9 @@ def find_led(before, lit, after, w, h, step=2):
 
 
 def separate(lits, k, box, w, h, step=2, reach=40):
-  """Re-center LED k's box on where it outshines its siblings. A switch's LEDs can
-  share one diffused ring (the DUO's): then each LED alone lights the whole ring
-  and find_led lands all three on the same hot spot, which makes a spin look like
+  """Re-center LED k's box on where it outshines its siblings. A switch's three
+  LEDs share one diffused ring: each LED alone lights the whole ring, and
+  find_led can land all three on the same hot spot, which makes a spin look like
   a flash. Returns the box unchanged if no spot favors LED k."""
   cx, cy = (box[0] + box[2]) // 2, (box[1] + box[3]) // 2
   pts = []
@@ -346,10 +337,9 @@ def separate(lits, k, box, w, h, step=2, reach=40):
       i = (y * w + x) * 4
       d = min(max(lits[k][i + c] - o[i + c] for c in range(3)) for j, o in enumerate(lits) if j != k)
       pts.append((x, y, d))
-  peak = max(d for _, _, d in pts)
+  px, py, peak = max(pts, key=lambda pt: pt[2])
   if peak < MIN_SWING:
     return box
-  px, py = next((x, y) for x, y, d in pts if d == peak)
   hot = [(x, y, d) for x, y, d in pts if d >= peak * 0.5 and abs(x - px) <= 15 and abs(y - py) <= 15]
   tot = sum(d for _, _, d in hot)
   x, y = int(sum(x * d for x, _, d in hot) / tot), int(sum(y * d for _, y, d in hot) / tot)

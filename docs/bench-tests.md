@@ -135,7 +135,7 @@ Find the pedal's serial port with `ls /dev/cu.usbmodem*` (with two pedals, `cali
    python3 tools/bench/led-cam.py --camera N60 calibrate --serial /dev/cu.usbmodem1101
    ```
 
-   Maps go to `~/.cache/midi-captain/led-cam/<device>.json`, with `<device>.png` beside it: every LED lit with a green box on each, three separate boxes per switch. Where a switch's LEDs share one diffused ring (the DUO), each LED's box is placed where it outshines the other two. If calibration can't find an LED, or a switch's boxes overlap (a spin then reads as a flash), re-aim or move the camera closer and calibrate again.
+   Maps go to `~/.cache/midi-captain/led-cam/<device>.json`, with `<device>.png` beside it: every LED lit with a green box on each, three separate boxes per switch. Each LED alone lights its switch's whole ring, so its box is placed where it outshines the other two. If calibration can't find an LED, or a switch's boxes overlap (a spin then reads as a flash), re-aim or move the camera closer and calibrate again.
 
 3. **Drive and watch:** set the switch states over MIDI, then record for a few seconds:
 

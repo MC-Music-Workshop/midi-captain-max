@@ -32,7 +32,13 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 CAMGRAB_SRC = HERE / "camgrab.swift"
 LEDS_PER_SWITCH = 3
-MIN_SWING = 30          # 0-255 channel swing that counts as an LED changing
+FIRMWARE_BRIGHTNESS = 0.3  # code.py's NeoPixel brightness; selftest plays its patterns at it
+# Calibration lights each LED dim first: in a dark room the webcam turns its exposure all the
+# way up, and a bright LED floods its neighbors. In room light a dim LED barely registers, so
+# when the LEDs don't stand out clearly (median dark->lit change), it lights them bright.
+LOCATE_BRIGHTNESS = (0.05, 0.5)
+CLEAR_CHANGE = 150
+MIN_SWING = 30         # 0-255 channel swing that counts as an LED changing
 MOVING_FRACTION = 0.35  # ...and at least this much of its calibrated dark->lit range: a solid
                         # LED near saturation jitters ~25 levels, camera drift ~25% of the range
 LIT_FRACTION = 0.25     # of the calibrated dark->lit range, above which an LED counts as lit
@@ -390,7 +396,7 @@ def open_pedal(port):
   repl.run("import displayio;displayio.release_displays()")
   # An earlier run cut short can leave `p` holding the LED pin in this REPL.
   repl.run('exec("try:\\n p.deinit()\\nexcept Exception:\\n pass")')
-  repl.run(f"import board,neopixel,time;p=neopixel.NeoPixel(board.GP7,{count},brightness=0.5,auto_write=False)")
+  repl.run(f"import board,neopixel,time;p=neopixel.NeoPixel(board.GP7,{count},brightness={FIRMWARE_BRIGHTNESS},auto_write=False)")
   return repl, device, count
 
 
@@ -399,10 +405,10 @@ def release_pedal(repl):
   repl.restart_firmware()
 
 
-def locate_leds(cam, repl, count):
+def locate_leds(cam, repl, count, brightness):
   """Light each LED alone and find it. Returns (leds, missing, all-on frame)."""
   leds, missing = [], []
-  repl.run("p.fill(0);p.show()")
+  repl.run(f"p.brightness={brightness};p.fill(0);p.show()")
   time.sleep(2)
   before = cam.settled()
   group = []  # (lit frame, off frame, box) for the current switch's LEDs
@@ -433,7 +439,7 @@ def locate_leds(cam, repl, count):
     group = []
   repl.run("p.fill((255,255,255));p.show()")
   allon = cam.settled()
-  repl.run("p.fill(0);p.show()")
+  repl.run(f"p.fill(0);p.brightness={FIRMWARE_BRIGHTNESS};p.show()")
   return leds, missing, allon
 
 
@@ -499,7 +505,10 @@ def cmd_calibrate(args):
   cam = Camera(camera)
   repl, device, count = open_pedal(args.serial)
   try:
-    leds, missing, allon = locate_leds(cam, repl, count)
+    for brightness in LOCATE_BRIGHTNESS:
+      leds, missing, allon = locate_leds(cam, repl, count, brightness)
+      if not missing and median([led["lit"] - led["dark"] for led in leds]) >= CLEAR_CHANGE:
+        break
     path = map_path(args.map, device)
     path.parent.mkdir(parents=True, exist_ok=True)
     shot = path.with_suffix(".png")
@@ -508,7 +517,7 @@ def cmd_calibrate(args):
       sys.exit(f"FAIL LEDs not seen by the camera: {missing} (check the aim, and that nothing covers them); see {shot}")
     m = {"device": device, "width": cam.w, "height": cam.h, "camera": camera, "leds": leds}
     path.write_text(json.dumps(m, indent=1))
-    print(f"calibrated {count} LEDs on {device}: {path} (boxes drawn on {shot})")
+    print(f"calibrated {count} LEDs on {device} at brightness {brightness}: {path} (boxes drawn on {shot})")
     ok = run_selftest(cam, repl, m)
   finally:
     release_pedal(repl)

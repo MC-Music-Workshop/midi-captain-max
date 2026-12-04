@@ -23,7 +23,7 @@ Each box has:
 
 | Field | What it does |
 |---|---|
-| preview | three dots that play exactly what the pedal will show |
+| preview | a ring of three dots, laid out like the LEDs around the switch, that plays exactly what the pedal will show |
 | **Custom colors** | tick to pick each LED's color. Unticked, the state's usual color fills all three LEDs |
 | **Animation** | **Solid**, **Flash** or **Spin** |
 | **Speed (ms)** | Flash: how long the LEDs stay on, and then off. Spin: how long each position lasts. 50–5000, default 250 |

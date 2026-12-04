@@ -103,9 +103,10 @@
 <fieldset class="led-style" {title}>
   <legend class="led-legend">{legend}</legend>
 
+  <!-- A ring like the pedal's: LEDs 1-3 sit left, right, bottom (docs/hardware-reference.md), so Spin runs clockwise. -->
   <span class="led-preview" aria-hidden="true">
     {#each shown as c, i (i)}
-      <span class="led-dot" class:dim={baseDim && c !== 'off'} style="background: {cssColor(c)}"></span>
+      <span class="led-dot" class:dim={baseDim && c !== 'off'} style="background: {cssColor(c)}; --angle: {i * 120 - 60}deg"></span>
     {/each}
   </span>
 
@@ -177,18 +178,25 @@
   }
 
   .led-preview {
-    display: inline-flex;
-    gap: 3px;
-    padding: 2px 4px;
+    position: relative;
+    flex-shrink: 0;
+    width: 28px;
+    height: 28px;
     background: #333;
-    border-radius: 8px;
+    border-radius: 50%;
   }
 
   .led-dot {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    box-sizing: border-box;
     width: 10px;
     height: 10px;
+    margin: -5px;
     border-radius: 50%;
     border: 1px solid #555;
+    transform: rotate(var(--angle)) translateY(-8px);
   }
 
   .led-dot.dim {

@@ -6,7 +6,8 @@
 // Output on stdout: one JSON header line {"width":W,"height":H,"format":"BGRA"},
 // then for each frame an 8-byte little-endian Float64 capture time in seconds,
 // followed by W*H*4 bytes of BGRA pixels (rows packed, no padding).
-// Progress and errors go to stderr. Exits 0 when the reader closes the pipe.
+// Progress and errors go to stderr. Exits 0 when the reader closes the pipe or the
+// process that started it exits.
 
 import AVFoundation
 import Foundation
@@ -124,4 +125,8 @@ if seconds > 0 {
     exit(0)
   }
 }
+// A caller that dies without stopping us (crash, kill, timeout) would otherwise keep the
+// camera busy for the next run: with no frames coming, we'd never see its pipe close.
+let parent = getppid()
+Thread.detachNewThread { while getppid() == parent { sleep(1) }; exit(0) }
 dispatchMain()

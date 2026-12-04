@@ -1,6 +1,6 @@
 # Bench Tests
 
-Hardware tests that run against a real pedal from a Mac. The automated ones live in `tools/bench/` and print `PASS`/`FAIL`; the manual ones are judged by watching the LEDs.
+Hardware tests that run against a real pedal from a Mac. The automated ones live in `tools/bench/` and print `PASS`/`FAIL`. LED looks and speeds are checked with a webcam ([Camera LED checks](#camera-led-checks-led-campy)); the rest of the manual tests are judged by watching the pedal.
 
 **How:** run the whole automated suite and get a markdown table for the release notes:
 
@@ -99,6 +99,76 @@ Device NANO4, macOS, 2026-10-17.
 | Serial console stall, `hold` | per-event prints on (`main` at `f8ddd56`) | No stall. macOS buffered ~44.9 KB (1,726 lines), then dropped the rest; the pedal kept flipping pages |
 
 Linux and Windows hosts are untested.
+
+---
+
+## Camera LED checks (`led-cam.py`)
+
+A webcam watches the pedal while the host drives its LEDs over MIDI. `tools/bench/led-cam.py` reports what each switch shows (`off`, `solid`, `flash` or `spin`) and measures the flash/spin speed. With `--expect` it prints `PASS`/`FAIL` like the other bench scripts. It's quicker and more consistent than judging by eye, and a coding agent can run it end to end.
+
+### Setup
+
+- A USB webcam aimed straight down at the pedal, with every switch's LEDs in view. A cheap webcam is enough if it holds 30 fps at 1280×720: on our bench a NexiGo N60 did, while a Microsoft LifeCam ran at 15 fps, which blurs fast flashes. A dedicated bench camera saves re-aiming (and re-calibrating) a desk webcam every time.
+- Steady room light, on. The webcam picks its exposure from the scene and these cameras can't be set manually. In a dark room it turns the exposure all the way up. `calibrate` copes: it lights each LED dim first (a bright one would flood its neighbors) and switches to bright only when the dim LEDs don't stand out, as in room light. Flash and spin speeds then read right in the dark, but a lit switch's glow can make a dark neighbor read lit: on the DUO always (`selftest` fails), on the STD10 when only a few switches are lit. The light must not change between calibrating and watching (sunlight moving across the desk, a flickering lamp, a handheld flashlight); recalibrate if it does. If `watch` reports well under 30 fps, add light.
+- The Swift toolchain (Xcode or its command line tools), which a Mac that builds the Config Editor already has. Capture runs through `tools/bench/camgrab.swift`, compiled on first use and cached in the temp directory.
+- Camera access for the terminal app: System Settings → Privacy & Security → Camera. The first run asks.
+- The pedal's serial port free (close `screen` and the Config Editor's serial console). `calibrate` uses the REPL.
+
+Pick the camera with `--camera` (a substring of its name). Without it, the tool uses the camera from the last calibration, or lists the cameras and stops, so it never silently picks the Mac's own.
+
+### How
+
+Find the pedal's serial port with `ls /dev/cu.usbmodem*` (with two pedals, `calibrate` and `selftest` print which device they reached).
+
+1. **Check the rig** before a session, or whenever the desk got bumped: plays known patterns (off, solid, flash, spin at set speeds) from the REPL at the firmware's LED brightness and checks the camera reads them back with the saved map. Every switch lights at least once. The firmware stops for under a minute, then reloads.
+
+   ```bash
+   python3 tools/bench/led-cam.py selftest --serial /dev/cu.usbmodem1101
+   ```
+
+   `PASS`: go to step 3. `FAIL` or "no LED map": recalibrate (step 2).
+
+2. **Calibrate** (first time, or after `selftest` fails): lights each LED white in turn, finds it in the frame, saves the map for that device, then runs `selftest`. The firmware stops for a minute or two. Name the camera the first time; later runs reuse it.
+
+   ```bash
+   python3 tools/bench/led-cam.py --camera N60 snap /tmp/aim.png     # aim: every switch in frame?
+   python3 tools/bench/led-cam.py --camera N60 calibrate --serial /dev/cu.usbmodem1101
+   ```
+
+   Maps go to `~/.cache/midi-captain/led-cam/<device>.json`, with `<device>.png` beside it: every LED lit with a green box on each, three separate boxes per switch. Each LED alone lights its switch's whole ring, so its box is placed where it outshines the other two. If calibration can't find an LED, or a switch's boxes overlap (a spin then reads as a flash), re-aim or move the camera closer and calibrate again.
+
+3. **Drive and watch:** set the switch states over MIDI, then record for a few seconds:
+
+   ```bash
+   P="Pico Midi Captain- usb_midi.ports[0]"
+   sendmidi dev "$P" ch 1 cc 20 127 cc 21 127
+   python3 tools/bench/led-cam.py watch --map std10 --expect "1=solid,2=flash:250,10=off" --snap /tmp/std10-watch.png
+   ```
+
+   `--map` takes the device name (`std10`, `duo2`, ...) or a map path. `--expect` takes `SWITCH=off|solid|flash:MS|spin:MS`, with the speed (`speed_ms`) as configured. Switches you leave out are reported but not checked. Record for at least three cycles of the slowest animation (`--seconds`, default 4).
+
+**Pass:** every expected switch matches its look, and its period is within 1.5 camera frames (50 ms at 30 fps) or 8% of the configured period, whichever is larger. A flash period is 2 × `speed_ms` (on, then off); a spin period is 3 × `speed_ms` (one step per LED).
+
+Colors aren't checked automatically. Glare from the switch rings makes camera colors unreliable, so look at the `--snap` frame (or have the agent look) to confirm them.
+
+### LED styles example (#239)
+
+Needs firmware with LED styles and `firmware/dev/config-example-led-styles.json` on an STD10:
+
+```bash
+P="Pico Midi Captain- usb_midi.ports[0]"
+sendmidi dev "$P" ch 1 cc 20 127 cc 21 127 cc 22 127 cc 23 127 cc 24 0 cc 60 1
+python3 tools/bench/led-cam.py watch --map std10 \
+  --expect "1=solid,2=flash:250,3=spin:120,4=spin:200,5=flash:600,6=flash:250,7=solid"
+sendmidi dev "$P" ch 1 cc 60 2 cc 23 0
+python3 tools/bench/led-cam.py watch --map std10 --expect "4=solid,6=spin:150"
+```
+
+### Notes
+
+- Two pedals connected get port names `Pico Midi Captain- usb_midi.ports[0] (1)` and `(2)`. Send to a port and watch that pedal's serial console to tell which is which.
+- A DUO's or ONE's segment display stays blank while idle (see [Manual tests](#manual-tests)), so a pedal that looks dark may still be running.
+- **Cross-platform alternative:** `camgrab.swift` is macOS-only. `ffmpeg` can supply the same frames on Linux (`-f v4l2`) and Windows (`-f dshow`), as well as macOS (`-f avfoundation`): `ffmpeg -f avfoundation -framerate 30 -video_size 1280x720 -i 0 -f rawvideo -pix_fmt bgra -`, with each frame's timestamp coming from `-vf showinfo`. We chose Swift because it adds no install. In testing, `ffmpeg`'s avfoundation input also ran the same webcam at 15 fps where `camgrab` got 30.
 
 ---
 

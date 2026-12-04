@@ -1,7 +1,7 @@
 // camgrab: stream webcam frames to stdout for tools/bench/led-cam.py (macOS only).
 //
 // Usage: camgrab [--list] [--device NAME] [--width 640] [--height 480]
-//                [--seconds N] [--lock-exposure-after S]
+//                [--seconds N]
 //
 // Output on stdout: one JSON header line {"width":W,"height":H,"format":"BGRA"},
 // then for each frame an 8-byte little-endian Float64 capture time in seconds,
@@ -35,7 +35,6 @@ if args.contains("--list") {
 let width = Int32(option("--width") ?? "640")!
 let height = Int32(option("--height") ?? "480")!
 let seconds = Double(option("--seconds") ?? "0")!  // 0 = until the reader stops
-let lockAfter = Double(option("--lock-exposure-after") ?? "-1")!
 
 // Camera access is granted per terminal app (System Settings > Privacy > Camera).
 if AVCaptureDevice.authorizationStatus(for: .video) == .notDetermined {
@@ -107,18 +106,6 @@ FileHandle.standardOutput.write(
   "{\"width\":\(width),\"height\":\(height),\"format\":\"BGRA\"}\n".data(using: .utf8)!)
 session.startRunning()
 
-// Auto-exposure settles first; locking then keeps the frame rate and brightness
-// from drifting while LEDs flash on and off.
-if lockAfter >= 0 {
-  DispatchQueue.main.asyncAfter(deadline: .now() + lockAfter) {
-    guard device.isExposureModeSupported(.locked), (try? device.lockForConfiguration()) != nil else {
-      FileHandle.standardError.write("camgrab: exposure lock not supported\n".data(using: .utf8)!)
-      return
-    }
-    device.exposureMode = .locked
-    device.unlockForConfiguration()
-  }
-}
 if seconds > 0 {
   DispatchQueue.main.asyncAfter(deadline: .now() + seconds) {
     session.stopRunning()

@@ -45,8 +45,8 @@ LIT_FRACTION = 0.25     # of the calibrated dark->lit range, above which an LED 
 SAME_PHASE = 0.2        # LEDs whose rises are within this fraction of a period flash together
 MAPS = Path.home() / ".cache" / "midi-captain" / "led-cam"
 SELFTEST_SECONDS = 5
-# Lighting the pattern brightens the scene, and the webcam keeps adapting (gain or white
-# balance; only exposure is locked) for over a second, enough to read a solid LED as changing.
+# Lighting the pattern brightens the scene, and the webcam keeps adapting (exposure, gain,
+# white balance) for over a second, enough to read a solid LED as changing.
 SELFTEST_SETTLE = 3
 # Cycled across switches by selftest_rounds(); spin and flash first so small pedals see them.
 SELFTEST_LOOKS = ["spin:150", "flash:250", "solid", "off", "spin:300",
@@ -168,8 +168,7 @@ class Camera:
   stores each frame's (t, [rgb per box]) instead of the pixels."""
 
   def __init__(self, device=None, width=1280, height=720):
-    cmd = [str(camgrab_binary()), "--width", str(width), "--height", str(height),
-           "--lock-exposure-after", "1.5"]
+    cmd = [str(camgrab_binary()), "--width", str(width), "--height", str(height)]
     if device:
       cmd += ["--device", device]
     self.proc = subprocess.Popen(cmd, stdout=subprocess.PIPE)
@@ -181,7 +180,7 @@ class Camera:
     self.cond = threading.Condition()
     self.frame, self.t, self.boxes, self.rec = None, 0.0, None, None
     threading.Thread(target=self._read, daemon=True).start()
-    self.frame_after(time.monotonic() + 2)  # auto-exposure settles, then camgrab locks it
+    self.frame_after(time.monotonic() + 2)  # auto-exposure settles
 
   def _read(self):
     size = self.w * self.h * 4

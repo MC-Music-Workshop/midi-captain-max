@@ -168,7 +168,7 @@ python3 tools/bench/led-cam.py watch --map std10 --expect "4=solid,6=spin:150"
 
 - Two pedals connected get port names `Pico Midi Captain- usb_midi.ports[0] (1)` and `(2)`. Send to a port and watch that pedal's serial console to tell which is which.
 - A DUO's or ONE's segment display stays blank while idle (see [Manual tests](#manual-tests)), so a pedal that looks dark may still be running.
-- **Cross-platform alternative:** `camgrab.swift` is macOS-only. `ffmpeg` can supply the same frames on Linux (`-f v4l2`) and Windows (`-f dshow`), as well as macOS (`-f avfoundation`): `ffmpeg -f avfoundation -framerate 30 -video_size 1280x720 -i 0 -f rawvideo -pix_fmt bgra -`, with each frame's timestamp coming from `-vf showinfo`. We chose Swift because it adds no install and can lock exposure. In testing, `ffmpeg`'s avfoundation input also ran the same webcam at 15 fps where `camgrab` got 30.
+- **Cross-platform alternative:** `camgrab.swift` is macOS-only. `ffmpeg` can supply the same frames on Linux (`-f v4l2`) and Windows (`-f dshow`), as well as macOS (`-f avfoundation`): `ffmpeg -f avfoundation -framerate 30 -video_size 1280x720 -i 0 -f rawvideo -pix_fmt bgra -`, with each frame's timestamp coming from `-vf showinfo`. We chose Swift because it adds no install. In testing, `ffmpeg`'s avfoundation input also ran the same webcam at 15 fps where `camgrab` got 30.
 
 ---
 

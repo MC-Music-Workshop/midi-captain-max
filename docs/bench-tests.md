@@ -19,7 +19,7 @@ You need:
 
 - `sendmidi` and `receivemidi`: `brew install gbevin/tools/sendmidi gbevin/tools/receivemidi`
 - A USB-to-DIN MIDI cable (the tests expect the port name `USB MIDI Interface`; override with `--din-port`)
-- **One** pedal connected. Every MIDI Captain enumerates under the same port name (`Pico Midi Captain- usb_midi.ports[0]`), so a second pedal makes the target ambiguous.
+- **One** pedal connected. Every MIDI Captain enumerates under the same port name (`Pico Midi Captain- usb_midi.ports[0]`), so a second pedal makes the target ambiguous. If two stay connected, name the one under test: `--pedal-port` (macOS adds ` (1)` and ` (2)` to the names), `--serial`, and `--fw-version` (`run.sh` stops if it finds two pedal drives and no `--fw-version`).
 
 Wiring: pedal on USB the whole time; USB-to-DIN cable **OUT** into the pedal's **MIDI IN**.
 

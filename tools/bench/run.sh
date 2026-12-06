@@ -8,7 +8,8 @@
 # Setup: one pedal on USB; USB-to-DIN cable OUT -> pedal MIDI IN; nothing else
 #   holding the pedal's serial console open.
 # Firmware version: --fw-version, else VERSION.txt from a mounted CircuitPython
-#   drive, else "unknown" (performance mode hides the drive).
+#   drive, else "unknown" (performance mode hides the drive). With two pedal
+#   drives mounted it can't tell which is under test, so --fw-version is required.
 #
 # Usage: tools/bench/run.sh [--pedal-port NAME] [--din-port NAME]
 #          [--serial /dev/cu.usbmodemXXXX] [--fw-version X.Y.Z] [--gap S]
@@ -34,13 +35,20 @@ while [ $# -gt 0 ]; do
 done
 
 if [ -z "$fw_version" ]; then
+  drives=0
   for f in /Volumes/*/VERSION.txt; do
     # boot_out.txt marks a CircuitPython drive.
     if [ -f "$f" ] && [ -f "$(dirname "$f")/boot_out.txt" ]; then
       fw_version="$(head -1 "$f")"
-      break
+      drives=$((drives + 1))
     fi
   done
+  # Either drive could be the pedal under test, and the table goes into the
+  # release notes: stop now rather than label the results with the wrong version.
+  if [ "$drives" -gt 1 ]; then
+    echo "$drives pedal drives are mounted: pass --fw-version for the pedal under test" >&2
+    exit 2
+  fi
 fi
 fw_version="${fw_version:-unknown}"
 

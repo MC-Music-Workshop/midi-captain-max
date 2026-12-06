@@ -40,7 +40,7 @@ Used by the GUI installer's pre-flight halt + post-install soft-reboot, and by `
 - **Ctrl-C halts `code.py`** and prints "Press any key to enter the REPL". CP _consumes_ the next inbound byte as that keypress. Always send a sacrificial CRLF after Ctrl-C before real commands — otherwise the first byte of your command gets eaten.
 - **REPL is line-mode**: only executes a buffered line on CRLF (`\r\n`). Always end commands with `\r\n`.
 - **Multi-line `try`/`except` doesn't paste cleanly** — use single-line semicolon-joined statements.
-- **Soft reboot = Ctrl-D** after Ctrl-C. Re-runs `boot.py` + `code.py`, also re-enables autoreload.
+- **Soft reboot = Ctrl-D** after Ctrl-C. Re-runs `code.py` (not `boot.py`, which runs only on a hard reset), also re-enables autoreload.
 - **REPL after Ctrl-C is a clean-slate namespace** — NOT `code.py`'s globals. Functions like `switch_page` are not directly accessible. To test code.py functions from REPL: `exec(open("code.py").read())` — re-runs all init in REPL's `__main__`, then all code.py names are in scope. Hardware reinit is safe (USB HID/MIDI wrapped in try/except). Verified CP 7.3.1 on RP2040.
 
 ### CP 7.x Syntax Restrictions (CRITICAL)
@@ -112,13 +112,14 @@ For reverse engineering history, see [docs/midicaptain_reverse_engineering_hando
 - 2 switch inputs: GP11 (KEY0, bottom), GP9 (KEY1, top)
 - 4 DIP switches on GP0–GP3 for mode/page selection
 - **No ST7789 display.** Instead a 3-digit 7-segment LCD driven via UART (GP4 TX, GP5 RX, 9600 baud) using a proprietary frame protocol: `[0xA5, seg1, seg2, seg3, 0x5A]` sent 3× with 40ms inter-frame delay. See `firmware/dev/devices/duo2.py` for the encoding.
+- The LCD stays blank while the pedal sits idle, even when it's powered and running normally. It only shows a value after a press or other activity. A dark DUO (blank LCD, and LEDs off with `off_mode: off`) is not evidence that it's off or hung.
 - No encoder or expression inputs
 
 ### ONE1 (1-switch)
 - 3 NeoPixels (1 switch × 3 LEDs) on GP7
 - 1 switch input: GP11 (KEY0)
 - 2 DIP switches on GP2–GP3 for mode/page selection
-- Same UART segmented LCD as DUO2 (GP4/GP5, 9600 baud, identical 5-byte frame protocol)
+- Same UART segmented LCD as DUO2 (GP4/GP5, 9600 baud, identical 5-byte frame protocol), and likewise blank while idle
 - No encoder or expression inputs
 
 ### 5-pin DIN MIDI
@@ -146,7 +147,7 @@ Always include `"device"` in `config.json` for NANO4, DUO2, and ONE1.
 
 When adding a new device, update ALL of these (copy-paste between variants is the #1 source of bugs):
 
-1. `firmware/dev/devices/{device}.py` — pin definitions, LED count, `switch_to_led()`
+1. `firmware/dev/devices/{device}.py` — pin definitions, LED count, `switch_to_led()`, and `LED_RING` if each switch's three LEDs are chained counter-clockwise (the DUO2/ONE1 family; the STD10/Mini6/NANO4 family uses the clockwise default in `code.py`)
 2. `firmware/dev/config-{device}.json` — template config
 3. `firmware/dev/code.py` — device detection allow-list + module import block
 4. `firmware/dev/boot.py` — boot switch pin if different from GP1
@@ -182,6 +183,7 @@ while True:
     handle_switches()   # TX: scan footswitches, dispatch MIDI on change
     flush_cc_step_updates()  # deferred LED/status repaints for cc_inc/cc_dec (#11)
     update_pc_flash_timers()
+    update_led_animations()  # advance flash/spin LED styles; no-op when none run
     if HAS_ENCODER:
         handle_encoder()
     if HAS_EXPRESSION:
@@ -229,7 +231,7 @@ Per-loop flow for a keytimes-mode button:
 1. `state.tracker.update(sw.pressed, time.monotonic())` returns timing events (`short_down`/`short_up`/`long_down`/`long_up`)
 2. `dispatch_keytimes_events(events, state, btn_config, callback, callback_args)` — pure function in `core/button.py`, calls `callback(msg, *callback_args)` for each Message to dispatch, updates state's inherited color/dim/label, advances cycles on press-end. `code.py` passes `_dispatch_message` and `(default_channel, btn_num)` directly — not a lambda adapter — to keep one frame off the pystack (see "Keep `label.text =` off deep call chains")
 3. `_dispatch_message(msg, default_channel, btn_num)` routes by `msg["type"]` to ControlChange/ProgramChange/NoteOn/NoteOff/dispatch_hid
-4. `_render_keytimes_led(btn_num, state, btn_config)` resolves both the LED and the label color via `resolve_keytimes_render_color()` (in `core/colors.py`), which wraps `compute_keytimes_led_color()`'s two-layer rule (short.color == "off" kills; else long.color if set; else short.color; else off)
+4. `_render_keytimes_led(btn_num, state, btn_config)` resolves the LED via `resolve_keytimes_led()` (`core/led_style.py`, adds entry LED styles, see LED Styles below) and the label color via `resolve_keytimes_render_color()` (in `core/colors.py`), which wraps `compute_keytimes_led_color()`'s two-layer rule (short.color == "off" kills; else long.color if set; else short.color; else off)
 
 Cycle state lives in RAM only — resets on power cycle / config reload. Per-page persistence (when #15 lands) keys the state table on `(page_id, button_idx)`.
 
@@ -316,6 +318,16 @@ PC buttons support four LED modes (`mode` field); MIDI is always sent on press r
 
 Flash timers store **expiry time** as `time.monotonic() + flash_ms / 1000.0` (not loop-tick counting — the main loop has no sleep so tick count is unreliable).
 
+### LED Styles: per-LED colors and animations
+
+Each switch drives three NeoPixels. A `LedStyle` (`pixels`: three color names incl. `"off"`, `animation`: `solid`/`flash`/`spin`, `speed_ms` 50–5000, default 250) can sit on a button as `led_on` / `led_off` or on a keytimes entry as `led`. `validate_led_style()` (`core/config.py`) cleans one and returns `None` for anything that would render like no style (no pixels and solid), so `btn.get("led_on")` being truthy means "this button has a style". `validate_button` drops both styles on SLOT-mode `cc_inc`/`cc_dec` (the slot table owns the LED); keytimes buttons never get them (entries own the LED).
+
+Resolution is pure, in `core/led_style.py`: `resolve_button_led(btn_config, on, color_rgb)` and `resolve_keytimes_led(...)` return `(pattern, animation, speed_ms)`, where pattern is three RGB tuples. Rules: without `pixels`, the state's usual color fills all three LEDs. The off state uses `led_off.pixels`, else `off_color`, else `off_mode` applied to `led_on.pixels` (dimmed multi-color) or to `color`. Keytimes keeps the `resolve_keytimes_render_color` layer rules (last-fired gating, `long_overlay`, short `"off"` kill switch), and an entry whose `led` has pixels counts as setting a color. Entry `dim` dims the pixels.
+
+`code.py`: `set_button_state()` and `_render_keytimes_led()` both end in `paint_led(led_idx, pattern, animation, speed_ms)`, which builds the frames (`style_frames`) and stores running animations in `led_anims[led_idx] = [frames, speed_ms, start, shown_frame]`. `update_led_animations()` runs every main-loop pass: it computes each running animation's frame from `time.monotonic()` and writes pixels only for switches whose frame changed, then one `pixels.show()`. Idle cost is one loop over `BUTTON_COUNT` `None`s. A repaint with identical frames keeps the running phase (a chatty host resending "on" doesn't freeze a flash in its on phase) but still rewrites the current frame, because the boot splash `pixels.fill()` paints over everything. The TFT tile is not animated: it keeps following `color`. When the #208 render step lands, `update_led_animations()` belongs inside it.
+
+Tests: `tests/test_led_style.py` (pure module + validator), `tests/test_code_led_style.py` (real `code.py` on the harness; `Pedal.loop()` calls `update_led_animations()`, so `advance()` steps animations). Example: `config-example-led-styles.json`.
+
 ### Select Mode (Radio Group)
 
 Select-mode buttons enforce mutual exclusivity within a named group: pressing one activates it and deactivates all sibling buttons sharing the same `select_group`. Valid only on `pc` and `cc` types; multi-keytime configs are rejected by the validator (forced single-keytime). See [docs/plans/2026-05-07-issue-43-select-mode.md](../docs/plans/2026-05-07-issue-43-select-mode.md) and Issue #43.
@@ -343,7 +355,8 @@ USB HID (keyboard + mouse) via the `"hid"` message type:
 
 - `firmware/dev/core/hid.py`: `KEY_TABLE`, `MODIFIER_TABLE`, `dispatch_hid(keyboard, mouse, action, key, modifier, delay_ms)`
 - Mouse button bitmasks (0x01, 0x02, 0x04) are **hardcoded** in `hid.py` — do not import from `adafruit_hid.mouse` in the hot dispatch path (CP 7.x does a filesystem scan per import call)
-- HID is only enabled in `boot.py` if any button has `"type": "hid"` — keeps USB descriptor clean for MIDI-only setups
+- **USB HID is always on.** CircuitPython 7.x on the RP2040 enables keyboard, mouse and consumer control by default (`CIRCUITPY_USB_HID_ENABLED_DEFAULT` is on with 5+ USB endpoint pairs; the RP2040 has 8), and `boot.py` never calls `usb_hid.disable()`. When a button on any page has `"type": "hid"`, `boot.py`'s `usb_hid.enable((KEYBOARD, MOUSE))` only narrows that set. So HID in `messages_on`/`messages_off` and keytimes entries works without a Type HID button, and HID changes take effect on the editor's soft restart, no power cycle
+- Making HID opt-in (`usb_hid.disable()` when unused) would add a power-cycle step whenever the first HID send is added or the last removed, because `boot.py` runs only on a hard reset and the editor's restart is a soft reload (Ctrl-D). Considered and rejected for that reason (PR #233)
 
 **HID config fields** (on ButtonConfig and StateOverride):
 - `hid_action`: "send" | "press" | "release" | "delay" (default: "send")

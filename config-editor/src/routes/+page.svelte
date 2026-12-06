@@ -11,9 +11,10 @@
     scanDevices, startDeviceWatcher, readConfigRaw, writeConfigRaw,
     onDeviceConnected, onDeviceDisconnected, restartDevice, ejectDevice,
     rpiRp2MountPath, detectOemV5Port, configsDir, openConfigFile, saveConfigFile,
-    defaultConfig, deviceConfigType
+    defaultConfig, deviceConfigType, getFirmwareVersions
   } from '$lib/api';
-  import type { DetectedDevice, DeviceType } from '$lib/types';
+  import type { DetectedDevice, DeviceType, FirmwareVersions } from '$lib/types';
+  import { firmwareSync, needsFirmwareNotice } from '$lib/firmwareSync';
   import {
     buttonStates, afterSaveToDevice, afterSaveToFileAs, fileName, workingOnLabel,
     type WorkingOn
@@ -33,6 +34,8 @@ import PageControlSection from '$lib/components/PageControlSection.svelte';
   import ReflashCircuitPython from '$lib/components/ReflashCircuitPython.svelte';
   import { loadConfig, validate, normalizeConfig, markSaved, isDirty, config, currentPage } from '$lib/formStore';
   import { validateAllPages } from '$lib/validation';
+  import { checkForUpdate, installUpdate } from '$lib/api';
+  import type { UpdateInfo } from '$lib/types';
 
   let appVersion = $state('');
 
@@ -81,10 +84,77 @@ import PageControlSection from '$lib/components/PageControlSection.svelte';
 
   const errText = (e: any) => e?.message ?? String(e);
 
+  // A newer Config Editor on this build's channel (#18): checked quietly at
+  // startup, and on demand from the header.
+  let update = $state<UpdateInfo | null>(null);
+  let updateDismissed = $state(false);
+  let updateProgress = $state<string | null>(null);
+
+  async function checkUpdates(manual: boolean) {
+    try {
+      update = await checkForUpdate();
+      updateDismissed = false;
+      if (manual && !update) $statusMessage = "You're on the latest version.";
+    } catch (e: any) {
+      if (manual) $statusMessage = `Couldn't check for updates: ${errText(e)}`;
+    }
+  }
+
+  async function doInstallUpdate() {
+    if (!update) return;
+    if ($isDirty && !(await ask('Updating restarts the Config Editor, and your unsaved edits will be lost. Update anyway?', {
+      title: 'Unsaved Changes', kind: 'warning', okLabel: 'Update', cancelLabel: 'Cancel'
+    }))) return;
+    updateProgress = 'Downloading…';
+    try {
+      // On success the app restarts into the new version; nothing after this runs.
+      await installUpdate(p => {
+        updateProgress = p.phase === 'installing'
+          ? 'Installing…'
+          : p.total ? `Downloading… ${Math.round((p.downloaded / p.total) * 100)}%` : 'Downloading…';
+      });
+    } catch (e: any) {
+      updateProgress = null;
+      await message(`The update could not be installed:\n\n${errText(e)}`, { title: 'Update Failed', kind: 'error' });
+    }
+  }
+
   let deviceConnected = $derived(
     $selectedDevice !== null && $devices.some(d => d.path === $selectedDevice!.path)
   );
   let states = $derived($workingOn ? buttonStates($workingOn, deviceConnected) : null);
+
+  // Pedal firmware vs the firmware this editor ships (#192). The notice stays up
+  // until the pedal is updated or the user dismisses it for this version pair.
+  let firmwareVersions = $state<FirmwareVersions | null>(null);
+  let installer = $state<ReturnType<typeof FirmwareInstaller>>();
+  let dismissedFwNotice = $state('');
+  let fwSync = $derived(firmwareVersions ? firmwareSync(firmwareVersions) : null);
+  let fwNoticeKey = $derived(
+    firmwareVersions && $selectedDevice
+      ? `${$selectedDevice.path}|${firmwareVersions.device}|${firmwareVersions.bundled}`
+      : ''
+  );
+  let showFwNotice = $derived(
+    fwSync !== null && needsFirmwareNotice(fwSync) && fwNoticeKey !== dismissedFwNotice
+  );
+
+  async function refreshFirmwareVersions(device: DetectedDevice | null) {
+    let v: FirmwareVersions | null = null;
+    if (device) {
+      try {
+        v = await getFirmwareVersions(device.path);
+      } catch {
+        // Unreadable (mid-mount, ejected): no notice rather than a wrong one.
+      }
+    }
+    // Drop a stale answer if the selection changed while we were reading.
+    if (($selectedDevice?.path ?? null) === (device?.path ?? null)) firmwareVersions = v;
+  }
+
+  $effect(() => {
+    refreshFirmwareVersions(deviceConnected ? $selectedDevice : null);
+  });
   let workingOnDevice = $derived(
     $workingOn?.kind === 'device' && $selectedDevice !== null && $workingOn.device.path === $selectedDevice.path
   );
@@ -165,6 +235,8 @@ import PageControlSection from '$lib/components/PageControlSection.svelte';
       };
       await pollRpiRp2();
       rpiRp2PollTimer = setInterval(pollRpiRp2, 2000);
+
+      checkUpdates(false);
     } catch (e: any) {
       $statusMessage = `Error initializing: ${e.message || e}`;
     }
@@ -323,6 +395,10 @@ import PageControlSection from '$lib/components/PageControlSection.svelte';
     $isLoading = true;
     try {
       await writeConfigRaw(device.config_path, configJson);
+      await refreshFirmwareVersions(device);
+      const fwNote = fwSync === 'older'
+        ? `. Pedal firmware ${firmwareVersions!.device} is older than this editor's ${firmwareVersions!.bundled}: update it so new features work.`
+        : '';
 
       const outcome = afterSaveToDevice(working, device);
       $workingOn = outcome.working;
@@ -337,8 +413,9 @@ import PageControlSection from '$lib/components/PageControlSection.svelte';
       if (restart) {
         $statusMessage = 'Config saved';
         await doRestartDevice();
+        $statusMessage += fwNote;
       } else {
-        $statusMessage = 'Config saved — restart device to apply';
+        $statusMessage = 'Config saved — restart device to apply' + fwNote;
       }
     } catch (e: any) {
       $statusMessage = `Error saving config: ${errText(e)}`;
@@ -393,6 +470,7 @@ import PageControlSection from '$lib/components/PageControlSection.svelte';
   // the user is working on.
   async function onFirmwareInstalled() {
     const device = $selectedDevice;
+    await refreshFirmwareVersions(device);
     if (device && ($workingOn === null || workingOnDevice)) {
       await loadFromDevice(device, 'Firmware installed; config reloaded from device');
     } else {
@@ -471,6 +549,7 @@ import PageControlSection from '$lib/components/PageControlSection.svelte';
       {#if appVersion}
         <span class="version">v{appVersion}</span>
       {/if}
+      <button class="link" onclick={() => checkUpdates(true)}>Check for Updates</button>
     </div>
     {#if $workingOn}
       <div class="working-on" title="What you're working on">
@@ -498,6 +577,21 @@ import PageControlSection from '$lib/components/PageControlSection.svelte';
       {/if}
     </div>
   </header>
+
+  {#if update && !updateDismissed}
+    <div class="rpi-banner update-banner" role="status">
+      <span class="label">
+        <strong>Config Editor v{update.version} is available</strong> (you have v{update.current}).
+        Updating restarts the app; your settings, configs and templates are kept.
+      </span>
+      {#if updateProgress}
+        <span class="update-progress">{updateProgress}</span>
+      {:else}
+        <button onclick={doInstallUpdate}>Update &amp; Restart</button>
+        <button class="secondary" onclick={() => (updateDismissed = true)}>Later</button>
+      {/if}
+    </div>
+  {/if}
 
   {#if rpiRp2DetectedPath}
     <div class="rpi-banner" role="status">
@@ -549,6 +643,24 @@ import PageControlSection from '$lib/components/PageControlSection.svelte';
   {/if}
 
 
+  {#if showFwNotice && firmwareVersions}
+    <div class="rpi-banner" role="status">
+      <span class="label">
+        {#if fwSync === 'older'}
+          <strong>Pedal firmware {firmwareVersions.device} is older than this editor ({firmwareVersions.bundled}).</strong>
+          Newer features you set up here may do nothing on the pedal until you update its firmware.
+        {:else}
+          <strong>This pedal isn't running MIDI Captain MAX firmware.</strong>
+          Install it so the pedal can use what you set up here.
+        {/if}
+      </span>
+      <button onclick={() => installer?.install()} disabled={!installer || $isLoading}>
+        {fwSync === 'older' ? 'Update Firmware' : 'Install Firmware'}
+      </button>
+      <button class="secondary" onclick={() => (dismissedFwNotice = fwNoticeKey)}>Dismiss</button>
+    </div>
+  {/if}
+
   <div class="editor-container">
     {#if $workingOn && states && !$isLoading}
       <ConfigForm
@@ -575,6 +687,7 @@ import PageControlSection from '$lib/components/PageControlSection.svelte';
         <PageControlSection />
         {#if $selectedDevice}
           <FirmwareInstaller
+            bind:this={installer}
             device={$selectedDevice}
             hasUnsavedChanges={$isDirty && workingOnDevice}
             onInstalled={onFirmwareInstalled}
@@ -593,6 +706,7 @@ import PageControlSection from '$lib/components/PageControlSection.svelte';
         <p>Or connect a MIDI Captain device and select it above.</p>
         {#if $selectedDevice}
           <FirmwareInstaller
+            bind:this={installer}
             device={$selectedDevice}
             hasUnsavedChanges={false}
             onInstalled={onFirmwareInstalled}
@@ -770,6 +884,28 @@ import PageControlSection from '$lib/components/PageControlSection.svelte';
 
   .working-on .dot {
     color: #dcdcaa;
+  }
+
+  .rpi-banner.update-banner {
+    background: rgba(0, 120, 212, 0.1);
+    border-color: var(--accent);
+  }
+
+  .update-progress {
+    color: var(--text-secondary);
+  }
+
+  button.link {
+    padding: 0;
+    font-size: 12px;
+    background: none;
+    color: var(--accent);
+    border: none;
+  }
+
+  button.link:hover:not(:disabled) {
+    background: none;
+    text-decoration: underline;
   }
 
   .rpi-banner.oem-v5 {

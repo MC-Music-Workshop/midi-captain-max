@@ -30,7 +30,14 @@ The config editor is a desktop app built with **SvelteKit 5 + Tauri 2 (Rust back
 | `src-tauri/src/commands.rs` | Tauri commands: read/write/validate config, restart device, path security |
 | `src-tauri/src/device.rs` | USB device detection and watcher (cross-platform) |
 | `src-tauri/src/installer.rs` | Firmware installer (mirrors `deploy.sh` copy order) |
+| `src-tauri/src/updates.rs` | In-app editor updates (#18): `check_for_update` / `install_update` over `tauri-plugin-updater`; feed, channel and signing pipeline in [`.github/AGENTS.md`](../.github/AGENTS.md) "In-app updates" |
 | `src-tauri/src/config_files.rs` | Whole-config file IO with no device: open/save/default config, device type probe (#36) |
+| `agent/tools.json`, `agent/prompt.md` | MCM agent (#230): tool definitions and model instructions, shared by the MCP server and the in-app Assistant. See [`agent/README.md`](agent/README.md) |
+| `src/lib/agent.ts`, `src/lib/components/AgentChat.svelte` | In-app Assistant: Claude tool loop on the open form (edits land as one undo step via `formStore.replaceConfig`) and its panel |
+| `src/lib/features.ts` | Unreleased-feature switches. `ASSISTANT_ENABLED`: on in `tauri dev`, off in other builds unless built with `VITE_MCM_ASSISTANT=1` |
+| `src-tauri/src/agent.rs` | The agent tools: `get_schema`, `get_config`, `validate` (schema + Rust validator), `merge_changes`, `apply_changes` (merge → validate → backup → raw-JSON write); `agent_tool` command runs them on the open form |
+| `src-tauri/src/secrets.rs` | The Assistant's API key in the OS credential store (`keyring`); never in `localStorage` |
+| `src-tauri/mcm-mcp/` | `mcm-mcp`: the agent tools as an `rmcp` stdio MCP server. A separate workspace crate, **not** a second `[[bin]]` of the app: Tauri's bundler packages every binary of the app crate, which broke the universal macOS build and shipped the server inside the app. Shares `Cargo.lock` and `target/`; `cargo test --workspace` runs its tests |
 
 ## Save Flow
 
@@ -152,6 +159,10 @@ Mutations on the nested structure (add/remove entry, add/remove message, change 
 
 `normalizeButton` strips legacy per-type fields when `mode === 'keytimes'` so save output stays clean even if the button was toggled through other modes before settling on keytimes. For non-keytimes modes, it strips the `short`/`long`/`long_press_threshold_ms` fields.
 
+## Per-LED styles (`led_on` / `led_off` / keytimes entry `led`)
+
+`LedStyleEditor.svelte` edits one `LedStyle`: a 3-LED preview (same frames as `firmware/dev/core/led_style.py`), a **Custom colors** checkbox (ticking seeds all three LEDs from the state's color; unticked = no `pixels`, the state's color fills all three), three per-LED selects including `off`, **Animation** (Solid/Flash/Spin) and **Speed (ms)** (only for Flash/Spin). Every write goes through `normalizeLedStyle()` (`formStore.ts`): `solid` and a solid style's `speed_ms` drop, an all-default style becomes `undefined`. `ButtonRow` mounts **LED when on** / **LED when off** below the LED controls unless `hasLed` is false (encoder push) or `ledStylesIgnored(button)` (`validation.ts`: keytimes buttons and CC+/CC- Slots buttons, where the firmware ignores them). `KeytimesEditor` mounts one (**LEDs**) per cycle entry when `hasLed`. `normalizeButton` strips `led_on`/`led_off` where `ledStylesIgnored`, and validation skips them there too (stale form state must not block save). Error keys: `<button>.led_on.pixels|animation|speed_ms`, `<button>.short[i].led.…`.
+
 ## Extra messages on non-keytimes buttons (`messages_on` / `messages_off`)
 
 Same `KeytimesMessage` items as a keytimes slot, rendered by `ButtonRow` with the same `MessageList` component and edited with the same list-path helpers. Labels follow the mode ("on press / on release", "when turned on / off", "when selected / deselected"). The off list only appears when `buttonTurnsOff(button)` (`validation.ts`): toggle, momentary except HID, or CC select with re-press **Deselect**. That rule mirrors where `handle_switches` in `firmware/dev/code.py` sends `messages_off`; change both together. `normalizeButton` drops `messages_off` when the button never turns off and both lists on keytimes buttons. CC+/CC- there must carry their own CC (`sharedCcStep={false}`): picking the type seeds `cc: 20` through `setMessageType`'s `fields` argument, and a missing CC is a `…messages_on[i].cc` error.
@@ -193,6 +204,10 @@ Mirrors `deploy.sh`'s copy order. Key rules:
 - **Pre-flight halt is best-effort.** `commands::halt_and_disable_autoreload` is wrapped in `let _ =` — serial port may be held by `tio`/`screen`, and `boot.py` already disables autoreload.
 - **The manifest skip is only trustworthy for files the installer alone writes.** `firmware.md5` goes stale whenever anything else writes the device: editor saves (`write_config` never touches the manifest), hand edits, and `deploy.sh`/`deploy.ps1` (which hash the *repo* dev dir, not the device). The active `config.json` is therefore exempt from the same-hash skip — the plan only includes it when it's missing or the user asked for a reset — and its manifest entry keys off the device-specific template actually copied (`config_source_name(device_type)`), not `rel`. Other files still trust the manifest, so a hand-edited `code.py` survives a reinstall of the same version. Deleting `firmware.md5` on the device is the escape hatch that forces a full install.
 - **Reset can't rescue a `config.json` with a broken `device` field.** `detect_device_type` reads the current on-device config to pick which template to copy, so a corrupt/device-less config fails the install before the reset happens.
+
+## Firmware Out-of-Sync Notice (#192)
+
+`+page.svelte` reads `get_firmware_versions` for the selected, connected device (on selection, after every Save to Device, after an install) and `firmwareSync.ts` classifies the pair: `older` and `unmanaged` (no `VERSION.txt`) show the banner; `newer` (dev deploys) and `unknown` (unparseable, e.g. `dev`) stay quiet so the dev workflow isn't nagged. Versions compare as `vX.Y.Z[-alpha|beta|rc.N][-N-gSHA]` with `git describe` commits ranking after their tag. The banner's **Update Firmware** calls `FirmwareInstaller`'s exported `install()` through `bind:this`, so it reuses the panel's whole flow (unsaved-changes prompt, progress, #132/#186 CTAs) instead of a second install path. Dismiss is keyed on device path + both versions, for the session only.
 
 ## Device Snapshots Go Stale (`+page.svelte`, `device.rs`)
 

@@ -8,6 +8,8 @@ import type {
   FirmwareVersions,
   InstallProgress,
   InstallReport,
+  UpdateInfo,
+  UpdateProgress,
   ReflashProgress,
   Page,
   DeviceType,
@@ -81,6 +83,18 @@ export async function installFirmware(
     deviceTypeOverride,
     onProgress: channel,
   });
+}
+
+// Config Editor updates (#18)
+export async function checkForUpdate(): Promise<UpdateInfo | null> {
+  return invoke('check_for_update');
+}
+
+/** Downloads, verifies and installs the update, then restarts the app; the promise only settles if that fails. */
+export async function installUpdate(onProgress: (p: UpdateProgress) => void): Promise<void> {
+  const channel = new Channel<UpdateProgress>();
+  channel.onmessage = onProgress;
+  return invoke('install_update', { onProgress: channel });
 }
 
 /**
@@ -178,4 +192,30 @@ export async function defaultConfig(device: DeviceType): Promise<string> {
 /** `device` field of the device's current config.json, or null if unreadable. */
 export async function deviceConfigType(devicePath: string): Promise<DeviceType | null> {
   return invoke('device_config_type', { devicePath });
+}
+
+/**
+ * Run one assistant tool (#230) against `config`, the open form's config.
+ * Nothing is written; a valid `apply_changes` returns the merged config.
+ */
+export async function agentTool(
+  name: string,
+  args: Record<string, unknown>,
+  config: MidiCaptainConfig | Record<string, never>,
+): Promise<Record<string, unknown>> {
+  return invoke('agent_tool', { name, args, config });
+}
+
+// The Assistant's API key, kept in the OS credential store (macOS Keychain,
+// Windows Credential Manager, Secret Service on Linux).
+export async function agentKeyGet(): Promise<string | null> {
+  return invoke('agent_key_get');
+}
+
+export async function agentKeySet(key: string): Promise<void> {
+  return invoke('agent_key_set', { key });
+}
+
+export async function agentKeyDelete(): Promise<void> {
+  return invoke('agent_key_delete');
 }

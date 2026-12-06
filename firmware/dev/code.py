@@ -64,6 +64,7 @@ from core.config import (
 )
 from core.button import Switch, ButtonState, KeytimesButtonState, dispatch_keytimes_events, apply_keytimes_entry_render
 from core.display_model import build_screen, button_visual, keytimes_visual
+from core.led_style import style_frames, frame_index, resolve_button_led, resolve_keytimes_led
 from core.encoder import EncoderState
 from core.midi_rx import find_cc_rx_action, find_note_rx_target
 from core.cc_step import (
@@ -167,10 +168,14 @@ def detect_device_type():
 DETECTED_DEVICE = detect_device_type()
 print(f"Hardware detected: {DETECTED_DEVICE}")
 
+# A switch's three pixels in clockwise order around its ring. The STD10/Mini6/
+# NANO4 family is wired clockwise; the DUO2/ONE1 family overrides it.
+LED_RING = (0, 1, 2)
+
 # Now load appropriate device module
 if DETECTED_DEVICE == "one1":
     from devices.one1 import (
-        LED_PIN, LED_COUNT, SWITCH_PINS, switch_to_led,
+        LED_PIN, LED_COUNT, LED_RING, SWITCH_PINS, switch_to_led,
         ENCODER_A_PIN, ENCODER_B_PIN, EXP1_PIN, EXP2_PIN, BATTERY_PIN,
         SEG_DISPLAY_TX_PIN, SEG_DISPLAY_RX_PIN, SEG_DISPLAY_BAUDRATE,
         SEG_DISPLAY_HEADER, SEG_DISPLAY_FOOTER,
@@ -182,7 +187,7 @@ if DETECTED_DEVICE == "one1":
     HAS_EXPRESSION = False
 elif DETECTED_DEVICE == "duo2":
     from devices.duo2 import (
-        LED_PIN, LED_COUNT, SWITCH_PINS, switch_to_led,
+        LED_PIN, LED_COUNT, LED_RING, SWITCH_PINS, switch_to_led,
         ENCODER_A_PIN, ENCODER_B_PIN, EXP1_PIN, EXP2_PIN, BATTERY_PIN,
         SEG_DISPLAY_TX_PIN, SEG_DISPLAY_RX_PIN, SEG_DISPLAY_BAUDRATE,
         SEG_DISPLAY_HEADER, SEG_DISPLAY_FOOTER,
@@ -535,8 +540,10 @@ def midi_send(msg, channel=None):
 # =============================================================================
 # USB HID Setup (Keyboard + Mouse)
 # =============================================================================
-# HID is only enabled if boot.py called usb_hid.enable(), which happens only
-# when at least one button is configured with type="hid".
+# CircuitPython 7.x on the RP2040 enables keyboard, mouse and consumer control
+# HID by default; boot.py only narrows that to keyboard + mouse when a button
+# has type="hid". Either way usb_hid.devices is non-empty on the device, so HID
+# messages work anywhere in the config, including messages_on/off and keytimes.
 
 hid_keyboard = None
 hid_mouse = None
@@ -557,7 +564,7 @@ try:
         except Exception as _e:
             print(f"HID Mouse init failed: {_e}")
 except Exception:
-    pass  # usb_hid not available — no HID buttons in config
+    pass  # usb_hid module unavailable (not a CircuitPython device build)
 
 # Encoder/expression config — placeholders; switch_page() sets real values at boot.
 enc_config = {}
@@ -606,6 +613,10 @@ BUTTON_SLOTS = BUTTON_COUNT + (1 if HAS_ENCODER else 0)
 pc_flash_timers = [0.0] * BUTTON_SLOTS  # Expiry time (monotonic) for PC button flash; 0 = inactive
 hid_flash_timers = [0.0] * BUTTON_SLOTS  # Same for HID buttons
 PC_FLASH_DURATION_MS = 200              # Default PC/HID button flash duration in ms
+# Running LED animations (led_on / led_off / keytimes entry led), one slot per
+# switch's LED group: [frames, speed_ms, start, shown_frame] or None. Set by
+# paint_led(), advanced by update_led_animations() in the main loop.
+led_anims = [None] * BUTTON_COUNT
 
 
 # =============================================================================
@@ -808,17 +819,19 @@ def set_button_state(switch_idx, on):
     # Update LED
     led_idx = switch_to_led(switch_idx)
     if led_idx is not None:
-        if on:
-            rgb = color_rgb
-        elif off_color:
-            rgb = get_color(off_color)
+        if btn_config.get("led_on") or btn_config.get("led_off"):
+            # Per-LED colors / animation (LedStyle). The validator already
+            # dropped these for SLOT-mode cc_inc/cc_dec.
+            pattern, animation, speed_ms = resolve_button_led(btn_config, on, color_rgb)
         else:
-            rgb = get_off_color(color_rgb, off_mode)
-        base = led_idx * 3
-        for j in range(3):
-            if base + j < LED_COUNT:
-                pixels[base + j] = rgb
-        pixels.show()
+            if on:
+                rgb = color_rgb
+            elif off_color:
+                rgb = get_color(off_color)
+            else:
+                rgb = get_off_color(color_rgb, off_mode)
+            pattern, animation, speed_ms = (rgb, rgb, rgb), "solid", 0
+        paint_led(led_idx, pattern, animation, speed_ms)
 
     # Update display. Pass a config whose color is already resolved to the
     # current keytime state; button_visual() then applies the on/off rule
@@ -833,6 +846,57 @@ def set_button_state(switch_idx, on):
         if idx < len(button_boxes):
             _, box_palette = button_boxes[idx]
             box_palette[1] = visual["box_color"]
+
+
+def _write_led_frame(led_idx, frame):
+    base = led_idx * 3
+    for j in range(3):
+        p = base + LED_RING[j]
+        if p < LED_COUNT:
+            pixels[p] = frame[j]
+
+
+def paint_led(led_idx, pattern, animation, speed_ms):
+    """Show a switch's three-LED pattern and start (or keep) its animation.
+
+    A repaint with the same frames and speed keeps the running animation's
+    phase, so a host that resends the same state many times a second doesn't
+    restart a flash on every message and freeze it in its on phase. It still
+    rewrites the current frame: something else (the boot splash) may have
+    painted over these pixels.
+    """
+    frames = style_frames(pattern, animation)
+    frame = frames[0]
+    if len(frames) > 1:
+        current = led_anims[led_idx]
+        if current is not None and current[0] == frames and current[1] == speed_ms:
+            frame = frames[current[3]]
+        else:
+            led_anims[led_idx] = [frames, speed_ms, time.monotonic(), 0]
+    else:
+        led_anims[led_idx] = None
+    _write_led_frame(led_idx, frame)
+    pixels.show()
+
+
+def update_led_animations():
+    """Advance running LED animations. Call each main loop; cheap when idle.
+
+    Writes only the switches whose frame changed, then one pixels.show().
+    """
+    now = time.monotonic()
+    changed = False
+    for led_idx in range(BUTTON_COUNT):
+        anim = led_anims[led_idx]
+        if anim is None:
+            continue
+        i = frame_index(anim[2], now, anim[1], len(anim[0]))
+        if i != anim[3]:
+            anim[3] = i
+            _write_led_frame(led_idx, anim[0][i])
+            changed = True
+    if changed:
+        pixels.show()
 
 
 def init_leds():
@@ -1352,30 +1416,30 @@ def _dispatch_message(msg, default_channel, btn_num):
         cc = msg.get("cc", 0)
         val = msg.get("value", 0)
         midi_send(ControlChange(cc, val), channel=channel)
-        print(f"[MIDI TX] Ch{channel+1} CC{cc}={val} (switch {btn_num}, keytimes)")
+        print(f"[MIDI TX] Ch{channel+1} CC{cc}={val} (switch {btn_num})")
         update_status(f"TX CC{cc}={val}")
     elif mtype == "note":
         note = msg.get("note", 60)
         vel = msg.get("velocity", 127)
         if vel > 0:
             midi_send(NoteOn(note, vel), channel=channel)
-            print(f"[MIDI TX] Ch{channel+1} NoteOn{note} vel{vel} (switch {btn_num}, keytimes)")
+            print(f"[MIDI TX] Ch{channel+1} NoteOn{note} vel{vel} (switch {btn_num})")
         else:
             midi_send(NoteOff(note, 0), channel=channel)
-            print(f"[MIDI TX] Ch{channel+1} NoteOff{note} (switch {btn_num}, keytimes)")
+            print(f"[MIDI TX] Ch{channel+1} NoteOff{note} (switch {btn_num})")
         update_status(f"TX Note{note}")
     elif mtype == "pc":
         program = msg.get("program", 0)
         midi_send(ProgramChange(program), channel=channel)
         pc_values[channel] = program
-        print(f"[MIDI TX] Ch{channel+1} PC{program} (switch {btn_num}, keytimes)")
+        print(f"[MIDI TX] Ch{channel+1} PC{program} (switch {btn_num})")
         update_status(f"TX PC{program}")
     elif mtype in ("pc_inc", "pc_dec"):
         step = msg.get("step", 1)
         delta = step if mtype == "pc_inc" else -step
         pc_values[channel] = clamp_pc_value(pc_values[channel] + delta)
         midi_send(ProgramChange(pc_values[channel]), channel=channel)
-        print(f"[MIDI TX] Ch{channel+1} PC{pc_values[channel]} (switch {btn_num}, keytimes {mtype})")
+        print(f"[MIDI TX] Ch{channel+1} PC{pc_values[channel]} (switch {btn_num})")
         update_status(f"TX PC{pc_values[channel]}")
     elif mtype in ("cc_inc", "cc_dec"):
         # With its own cc the message carries its own channel/step/range (validated
@@ -1394,7 +1458,7 @@ def _dispatch_message(msg, default_channel, btn_num):
             action, amount = "jump", msg.get("page", 0)
         pending_page_target = resolve_page_target(
             config.get("active_page", 0), len(config.get("pages", [])), action, amount)
-        print(f"[PAGE] {mtype} -> page {pending_page_target} (switch {btn_num}, keytimes)")
+        print(f"[PAGE] {mtype} -> page {pending_page_target} (switch {btn_num})")
         update_status(f"PAGE {pending_page_target + 1}")
     elif mtype == "hid":
         action = msg.get("action", "send")
@@ -1403,7 +1467,7 @@ def _dispatch_message(msg, default_channel, btn_num):
         delay_ms = msg.get("delay_ms", 50)
         dispatch_hid(hid_keyboard, hid_mouse, action, key, modifier, delay_ms)
         key_label = key if key else "?"
-        print(f"[HID TX] {action} {key_label} (switch {btn_num}, keytimes)")
+        print(f"[HID TX] {action} {key_label} (switch {btn_num})")
         update_status(f"HID {action}")
 
 
@@ -1444,20 +1508,17 @@ def _render_keytimes_led(btn_num, state, btn_config):
 
     # LED: last_fired gates which layer wins, so a stale long color can't stick (#157),
     # unless long_overlay opts into the latching-modifier behavior (long decorates short).
+    # resolve_keytimes_led() applies the same rules plus each entry's LedStyle.
     long_overlay = btn_config.get("long_overlay", False)
-    rgb = resolve_keytimes_render_color(state.last_fired,
-                                        state.short_color, state.short_dim,
-                                        state.long_color, state.long_dim,
-                                        btn_config.get("color"),
-                                        long_overlay)
+    pattern, animation, speed_ms = resolve_keytimes_led(state.last_fired,
+                                                        state.short_color, state.short_dim, state.short_led,
+                                                        state.long_color, state.long_dim, state.long_led,
+                                                        btn_config.get("color"),
+                                                        long_overlay)
 
     led_idx = switch_to_led(btn_num)
     if led_idx is not None:
-        base = led_idx * 3
-        for j in range(3):
-            if base + j < LED_COUNT:
-                pixels[base + j] = rgb
-        pixels.show()
+        paint_led(led_idx, pattern, animation, speed_ms)
 
     if HAS_TFT and idx < len(button_labels):
         # Label text + colors follow the shared #143/#157 rules in
@@ -1903,6 +1964,7 @@ while True:
     handle_switches()
     flush_cc_step_updates()
     update_pc_flash_timers()
+    update_led_animations()
     if HAS_ENCODER:
         handle_encoder()
     if HAS_EXPRESSION:

@@ -34,6 +34,34 @@ brew install --cask mc-music-workshop/tap/midi-captain-max@beta
 
 The two casks can't be installed together. To switch, uninstall one first: `brew uninstall --cask midi-captain-max` (or `midi-captain-max@beta`), then install the other.
 
+#### Already Installed from the Download?
+
+If you already installed the Config Editor from a `.dmg`, Homebrew refuses to install over it. Add `--adopt` so Homebrew takes over your existing copy instead:
+
+```bash
+brew install --cask --adopt mc-music-workshop/tap/midi-captain-max
+```
+
+(Use `midi-captain-max@beta` instead if you want the beta cask.)
+
+Adopting only works when your installed version matches the cask's version. If it doesn't, Homebrew stops with a "bundle version" error. When that happens, use `--force` instead to replace your copy with the cask's version:
+
+```bash
+brew install --cask --force mc-music-workshop/tap/midi-captain-max
+```
+
+Either way, your settings, saved configs and templates are kept. From then on, `brew upgrade` keeps the app up to date.
+
+### Updating the Config Editor
+
+The Config Editor checks for a newer version each time it starts. When one is out, a banner at the top of the window says so; click **Update & Restart** and the app downloads the new version, installs it and reopens. Your settings, saved configs and templates are kept. **Later** hides the banner until the next start, and **Check for Updates** (next to the version number at the top) checks again whenever you like.
+
+![Banner at the top of the Config Editor: "Config Editor v1.16.0 is available (you have v1.15.0)", with Update & Restart and Later buttons](./img/installation/app-update.png)
+
+The app stays on the channel you installed: a stable version is offered stable releases only; a beta or release candidate is offered newer betas, release candidates and stable releases; an alpha is offered every newer release. This works the same however you installed the app, including with Homebrew: `brew upgrade` and the in-app update install the same file.
+
+After updating the app, connect your pedal: if its firmware is now older than the app's, update the firmware too (see below).
+
 ## Updating an Existing MIDI Captain MAX Install
 
 1. Connect your MIDI Captain via USB and power it on.
@@ -46,6 +74,16 @@ The two casks can't be installed together. To switch, uninstall one first: `brew
 By default, the installer preserves your existing `config.json`. Enable **Reset config.json to bundled defaults** only if you want to overwrite your current settings with the default template.
 
 The app will copy the firmware, reload the device, and update it in place.
+
+### When the Pedal Is Behind the Config Editor
+
+Each Config Editor release ships with matching firmware. When you connect a pedal running older firmware, a notice at the top of the window says so, for example "Pedal firmware v1.14.0 is older than this editor (v1.15.0)". Until you update, settings for newer features can save without error and still do nothing on the pedal.
+
+![Notice at the top of the Config Editor: "Pedal firmware v1.14.0 is older than this editor (v1.15.0)", with Update Firmware and Dismiss buttons](./img/installation/firmware-notice.png)
+
+Click **Update Firmware** on the notice to run the same install as the **Firmware Installation** section; your `config.json` is kept. **Dismiss** hides the notice for that pedal and version. Saving to an out-of-date pedal also reminds you in the status bar.
+
+A pedal running *newer* firmware than the Config Editor (for example after a development deploy) gets no notice.
 
 ## First Run of the Config Editor
 

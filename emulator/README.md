@@ -34,7 +34,7 @@ emulator/scenarios/<name>/
 └── serial.log      # written by each run — gitignored
 ```
 
-How to run one: `./emulator/run-scenario.sh emulator/scenarios/<name> [timeout_ms]`. It rebuilds `firmware-bundle.uf2` from `firmware/dev/` with that config, runs `wokwi-cli --scenario`, fails on `Traceback`, and exits 0 when every step passed, nonzero otherwise (42 if `--timeout` hits first; a `wait-serial` that never matches usually ends at Wokwi's 5-minute connection limit instead, exit 1). A run is about 70 s and uses Wokwi cloud minutes.
+How to run one: `./emulator/run-scenario.sh emulator/scenarios/<name> [timeout_ms]`. It rebuilds `firmware-bundle.uf2` from `firmware/dev/` with that config, runs `wokwi-cli --scenario`, fails on `Traceback`, and exits 0 when every step passed, nonzero otherwise (42 if `--timeout` hits first; a `wait-serial` that never matches usually ends at Wokwi's 5-minute connection limit instead, exit 1). A run takes 1.5 to 2 minutes (the simulated boot is about 50 s of that) and uses Wokwi cloud minutes; the two scenarios together take about 3.5.
 
 How to write one:
 

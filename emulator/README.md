@@ -50,6 +50,7 @@ Scenarios:
 | Name | Checks |
 |---|---|
 | `encoder-push` | The STD10 encoder push works like a footswitch: legacy momentary CC 14, CC+ sharing a value with footswitch 1, PC + Also send note, a select group handed over between footswitch 1 and the push, keytimes short and long |
+| `led-styles` | LED styles (per-LED colors, flash, spin) don't break presses on any button type: toggle, momentary, keytimes short and long, PC and CC+ press flashes, a select group, note; animations running through a page switch in both directions. LEDs print nothing, so it checks that every press still sends its MIDI and nothing raises |
 
 ## Directory layout
 

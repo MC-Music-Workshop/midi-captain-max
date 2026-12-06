@@ -12,7 +12,7 @@
 #
 # Usage: tools/bench/run.sh [--pedal-port NAME] [--din-port NAME]
 #          [--serial /dev/cu.usbmodemXXXX] [--fw-version X.Y.Z] [--gap S]
-#   --gap: serial-stall seconds per flip (default 0.25; use 0.4 on an STD10)
+#   --gap: serial-stall seconds per flip (default 0.25; use 0.5 on an STD10)
 
 set -uo pipefail
 

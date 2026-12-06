@@ -25,7 +25,7 @@ Config: tools/bench/configs/nano4-207-serial-din-test.json (2 pages,
   page_control jump CC100 on Ch 4), or std10-207-serial-din-test.json. If
   page changes arrive faster than the pedal redraws a page, it merges them
   (no `[PAGE]` line, same final page): keep the gap at or above 0.25 s on a
-  NANO4 and 0.4 s on an STD10 (it merges below ~0.35 s).
+  NANO4 and 0.5 s on an STD10 (its redraw time varies by firmware).
 Setup: pedal on USB only, nothing else holding its serial port open (close
   `screen`, the Config Editor's console). Only one pedal may be connected.
 Needs: sendmidi (brew install gbevin/tools/sendmidi). Stdlib only.

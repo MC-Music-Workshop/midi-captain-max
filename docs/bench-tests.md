@@ -6,7 +6,7 @@ Hardware tests that run against a real pedal from a Mac. The automated ones live
 
 ```bash
 tools/bench/run.sh              # NANO4
-tools/bench/run.sh --gap 0.4    # STD10: it redraws a page more slowly
+tools/bench/run.sh --gap 0.5    # STD10: it redraws a page more slowly
 ```
 
 Run it before tagging a firmware release (see [`.github/AGENTS.md`](../.github/AGENTS.md#release-process)).
@@ -85,7 +85,7 @@ python3 tools/bench/serial-stall.py hold
 python3 tools/bench/serial-stall.py hold --flips 3000 --serial /dev/cu.usbmodem1101
 ```
 
-Close `screen` and the Config Editor's serial console first. If page changes arrive faster than the pedal redraws a page, it merges them: no `[PAGE]` line, same final page. Keep `--gap` at 0.25 s or more on a NANO4 and 0.4 s on an STD10, which merges below ~0.35 s (0.3 s: 80/100 lines; 0.35 s: 100/100). During a `hold` run you can also press a footswitch to confirm the pedal still responds.
+Close `screen` and the Config Editor's serial console first. If page changes arrive faster than the pedal redraws a page, it merges them: no `[PAGE]` line, same final page. Keep `--gap` at 0.25 s or more on a NANO4 and 0.5 s on an STD10, whose redraw time varies by firmware: at 0.35 s, `v1.15.0` delivered 100/100 lines and a December build (#246) 47/60; 0.45 s and 0.5 s delivered 60/60. During a `hold` run you can also press a footswitch to confirm the pedal still responds.
 
 **Pass:** no send that failed or blocked over 0.2 s; in `read` mode also `[PAGE]` lines == flips (±2, `--tolerance`); in `hold` mode the probe's `[PAGE]` lines == 10 (±2). The `hold` run's own line count and bytes buffered are informational.
 

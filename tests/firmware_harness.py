@@ -151,12 +151,14 @@ class Pedal:
         return out
 
     def loop(self):
-        """One main-loop pass of the button work (switches, deferred repaints, flash timers, LED animations)."""
+        """One main-loop pass of the button work (switches, deferred repaints, flash timers, LED animations, segment display)."""
         with contextlib.redirect_stdout(self._serial):
             self.ns["handle_switches"]()
             self.ns["flush_cc_step_updates"]()
             self.ns["update_pc_flash_timers"]()
             self.ns["update_led_animations"]()
+            if self.ns["HAS_SEG_DISPLAY"]:
+                self.ns["service_seg_display"]()
 
     def set(self, switch, pressed):
         self.ns["switches"][switch].io.value = not pressed

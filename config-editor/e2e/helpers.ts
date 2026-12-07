@@ -57,10 +57,11 @@ export async function loadApp(page: Page, config: unknown) {
       },
       async invoke(cmd: string, args: unknown) {
         switch (cmd) {
-          case 'plugin:app|version': return '0.0.0-e2e';
+          case 'plugin:app|version': return (window as any).__E2E_APP_VERSION__ ?? '0.0.0-e2e';
           case 'plugin:event|listen': return ++nextId;
           case 'plugin:event|unlisten': return null;
           case 'check_for_update':
+            (window as any).__E2E_UPDATE_BETA__ = (args as any).beta;
             // Tests opt in by setting __E2E_UPDATE__ (an UpdateInfo, or null for "up to date").
             if ((window as any).__E2E_UPDATE__ === undefined) throw new Error('no update feed');
             return (window as any).__E2E_UPDATE__;

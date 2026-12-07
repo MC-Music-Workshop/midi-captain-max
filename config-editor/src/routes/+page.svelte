@@ -84,15 +84,40 @@ import PageControlSection from '$lib/components/PageControlSection.svelte';
 
   const errText = (e: any) => e?.message ?? String(e);
 
-  // A newer Config Editor on this build's channel (#18): checked quietly at
-  // startup, and on demand from the header.
+  // A newer Config Editor (#18): checked quietly at startup, and on demand from
+  // the header.
   let update = $state<UpdateInfo | null>(null);
   let updateDismissed = $state(false);
   let updateProgress = $state<string | null>(null);
 
+  // "Beta updates": until the user sets it, it follows the running build (on for
+  // a beta). Installing an update saves it, so a beta that updates to a stable
+  // release keeps getting betas.
+  const BETA_UPDATES_KEY = 'mcm.betaUpdates';
+  let betaChoice = $state<boolean | null>(loadBetaChoice());
+  let betaUpdates = $derived(betaChoice ?? appVersion.includes('-'));
+
+  function loadBetaChoice(): boolean | null {
+    try {
+      const v = globalThis.localStorage?.getItem(BETA_UPDATES_KEY);
+      return v == null ? null : v === 'true';
+    } catch {
+      return null;
+    }
+  }
+
+  function saveBetaChoice(beta: boolean) {
+    betaChoice = beta;
+    try {
+      globalThis.localStorage?.setItem(BETA_UPDATES_KEY, String(beta));
+    } catch {
+      // Not persistable here — the choice still holds for this session.
+    }
+  }
+
   async function checkUpdates(manual: boolean) {
     try {
-      update = await checkForUpdate();
+      update = await checkForUpdate(betaUpdates);
       updateDismissed = false;
       if (manual && !update) $statusMessage = "You're on the latest version.";
     } catch (e: any) {
@@ -106,9 +131,10 @@ import PageControlSection from '$lib/components/PageControlSection.svelte';
       title: 'Unsaved Changes', kind: 'warning', okLabel: 'Update', cancelLabel: 'Cancel'
     }))) return;
     updateProgress = 'Downloading…';
+    saveBetaChoice(betaUpdates);
     try {
       // On success the app restarts into the new version; nothing after this runs.
-      await installUpdate(p => {
+      await installUpdate(betaUpdates, p => {
         updateProgress = p.phase === 'installing'
           ? 'Installing…'
           : p.total ? `Downloading… ${Math.round((p.downloaded / p.total) * 100)}%` : 'Downloading…';
@@ -550,6 +576,14 @@ import PageControlSection from '$lib/components/PageControlSection.svelte';
         <span class="version">v{appVersion}</span>
       {/if}
       <button class="link" onclick={() => checkUpdates(true)}>Check for Updates</button>
+      <label class="beta-updates">
+        <input
+          type="checkbox"
+          checked={betaUpdates}
+          onchange={(e) => { saveBetaChoice(e.currentTarget.checked); checkUpdates(false); }}
+        />
+        Beta updates
+      </label>
     </div>
     {#if $workingOn}
       <div class="working-on" title="What you're working on">
@@ -845,7 +879,8 @@ import PageControlSection from '$lib/components/PageControlSection.svelte';
     font-weight: 500;
   }
 
-  .version {
+  .version,
+  .beta-updates {
     font-size: 12px;
     color: var(--text-secondary);
   }

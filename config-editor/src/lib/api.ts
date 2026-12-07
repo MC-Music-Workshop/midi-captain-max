@@ -86,15 +86,16 @@ export async function installFirmware(
 }
 
 // Config Editor updates (#18)
-export async function checkForUpdate(): Promise<UpdateInfo | null> {
-  return invoke('check_for_update');
+// `beta` is the "Beta updates" setting: off checks stable releases only.
+export async function checkForUpdate(beta: boolean): Promise<UpdateInfo | null> {
+  return invoke('check_for_update', { beta });
 }
 
 /** Downloads, verifies and installs the update, then restarts the app; the promise only settles if that fails. */
-export async function installUpdate(onProgress: (p: UpdateProgress) => void): Promise<void> {
+export async function installUpdate(beta: boolean, onProgress: (p: UpdateProgress) => void): Promise<void> {
   const channel = new Channel<UpdateProgress>();
   channel.onmessage = onProgress;
-  return invoke('install_update', { onProgress: channel });
+  return invoke('install_update', { beta, onProgress: channel });
 }
 
 /**

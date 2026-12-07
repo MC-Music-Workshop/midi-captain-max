@@ -34,7 +34,7 @@ emulator/scenarios/<name>/
 └── serial.log      # written by each run — gitignored
 ```
 
-How to run one: `./emulator/run-scenario.sh emulator/scenarios/<name> [timeout_ms]`. It rebuilds `firmware-bundle.uf2` from `firmware/dev/` with that config, runs `wokwi-cli --scenario`, fails on `Traceback`, and exits 0 when every step passed, nonzero otherwise (42 if `--timeout` hits first; a `wait-serial` that never matches usually ends at Wokwi's 5-minute connection limit instead, exit 1). A run is about 70 s and uses Wokwi cloud minutes.
+How to run one: `./emulator/run-scenario.sh emulator/scenarios/<name> [timeout_ms]`. It rebuilds `firmware-bundle.uf2` from `firmware/dev/` with that config, runs `wokwi-cli --scenario`, fails on `Traceback`, and exits 0 when every step passed, nonzero otherwise (42 if `--timeout` hits first; a `wait-serial` that never matches usually ends at Wokwi's 5-minute connection limit instead, exit 1). A run takes 1.5 to 2 minutes (the simulated boot is about 50 s of that) and uses Wokwi cloud minutes; the two scenarios together take about 3.5.
 
 How to write one:
 
@@ -50,6 +50,7 @@ Scenarios:
 | Name | Checks |
 |---|---|
 | `encoder-push` | The STD10 encoder push works like a footswitch: legacy momentary CC 14, CC+ sharing a value with footswitch 1, PC + Also send note, a select group handed over between footswitch 1 and the push, keytimes short and long |
+| `led-styles` | LED styles (per-LED colors, flash, spin) don't break presses on any button type: toggle, momentary, keytimes short and long, PC and CC+ press flashes, a select group, note; animations running through a page switch in both directions. LEDs print nothing, so it checks that every press still sends its MIDI and nothing raises |
 
 ## Directory layout
 

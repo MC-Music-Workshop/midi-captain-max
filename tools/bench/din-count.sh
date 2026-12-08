@@ -9,9 +9,9 @@
 #   paced: one message every 60 ms (control: the pedal must keep up)
 #   burst: all N messages in a single sendmidi command (back to back at 31250 baud)
 #
-# Everything goes through one long-running `sendmidi --` process: on macOS 27,
-# starting a new MIDI client per message fails every ~10 s with a ~5 s stall,
-# from the OS, not the pedal.
+# Everything goes through one long-running `sendmidi --` process: while no other
+# MIDI client is open, macOS (26.7 on) sometimes refuses a new one after a ~5 s
+# stall (#232), from the OS, not the pedal.
 #
 # Pass: paced N/N and burst N/N. Exits nonzero on FAIL.
 #

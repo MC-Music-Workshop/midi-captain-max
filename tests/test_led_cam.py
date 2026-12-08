@@ -118,3 +118,22 @@ def test_selftest_rounds_show_every_look_and_light_every_switch():
     if switches > 1:  # a dark switch beside a flashing one, whose glow can reach it
       assert any({"off", "flash"} <= {look for look, _ in r.values()} for r in rounds), switches
   assert len(led_cam.selftest_rounds(10)) == 2
+
+
+def test_screen_box_sits_between_switches_2_3_and_7_8():
+  # A level camera: switch n's three LED boxes centered on its column and row, 200 px apart.
+  def boxes(sw):
+    col, row = (sw - 1) % 5, (sw - 1) // 5
+    x, y = 100 + 200 * col, 100 + 200 * row
+    return [{"box": [x - 5, y - 5, x + 5, y + 5]}] * 3
+  m = {"leds": [led for sw in range(1, 11) for led in boxes(sw)]}
+  assert led_cam.screen_box(m) == [310, 115, 490, 285]  # centered on (400, 200): 90% x 85% of the spacing
+
+
+def test_crop_takes_the_box_and_enlarges_it():
+  w = 4
+  px = b"".join(bytes([x, y, 0, 255]) for y in range(3) for x in range(w))  # BGRA, blue = x, green = y
+  out, cw, ch = led_cam.crop(px, w, [1, 1, 3, 2], scale=2)
+  assert (cw, ch) == (4, 2)
+  pixels = [tuple(out[i:i + 4]) for i in range(0, len(out), 4)]
+  assert pixels == [(1, 1, 0, 255), (1, 1, 0, 255), (2, 1, 0, 255), (2, 1, 0, 255)] * 2

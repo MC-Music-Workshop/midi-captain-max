@@ -52,7 +52,7 @@ On another device, change `device` and adjust the button count; `tests/test_benc
 
 All scripts take `--pedal-port NAME` (and `--din-port NAME` where DIN is involved). Run `sendmidi list` to see port names. Each prints one `PASS ...` or `FAIL ...` line last and exits nonzero on `FAIL`.
 
-The scripts send every message through one long-running `sendmidi dev <port> --` process (`--` reads commands from stdin). On macOS 27.2, starting a new MIDI client fails every ~10 s (CoreMIDI error -304, "Couldn't find MIDI output", then a ~5 s stall), so one `sendmidi` per message makes the tests fail with no pedal fault. It happens with no pedal attached (IAC Driver bus) and with a minimal CoreMIDI program, so it's the OS, not `sendmidi`. Run one-off `sendmidi`/`receivemidi` commands by hand as usual, but keep repeated sends in one process.
+The scripts send every message through one long-running `sendmidi dev <port> --` process (`--` reads commands from stdin). While no other MIDI client is open, macOS sometimes refuses a new one (CoreMIDI error -304, "Couldn't find MIDI output", after a ~5 s stall), so one `sendmidi` per message makes the tests fail with no pedal fault. It fails from macOS 26.7 on and only stalls on 15; with a `receivemidi` or a DAW open, short-lived clients are fast on every version (#232). It happens with no pedal attached (IAC Driver bus) and with a minimal CoreMIDI program, so it's the OS, not `sendmidi`. Run one-off `sendmidi`/`receivemidi` commands by hand as usual, but keep repeated sends in one process.
 
 ### DIN receive count (`din-count.sh`)
 
@@ -163,6 +163,16 @@ Find the pedal's serial port with `ls /dev/cu.usbmodem*` (with two pedals, `cali
 **Pass:** every expected switch matches its look, and its period is within 1.5 camera frames (50 ms at 30 fps) or 8% of the configured period, whichever is larger. A flash period is 2 × `speed_ms` (on, then off); a spin period is 3 × `speed_ms` (one step per LED).
 
 Colors aren't checked automatically. Glare from the switch rings makes camera colors unreliable, so look at the `--snap` frame (or have the agent look) to confirm them.
+
+### Screen checks (STD10)
+
+The STD10's screen sits between the switch rows, in the camera's view. `snap --screen` saves only the screen, enlarged 2×, placed from the saved `std10` LED map (recalibrate if the camera moved):
+
+```bash
+python3 tools/bench/led-cam.py snap --screen /tmp/screen-1.png
+```
+
+Take one after each step, about a second after the MIDI that changed it, and look at it. It shows on vs off, outline vs filled label boxes and the text clearly, but not exact shades, and dimmed labels barely show. The #245 label settings (Dim, None, Invert) were checked this way.
 
 ### LED styles example (#239)
 

@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { get } from 'svelte/store';
-import { formState, loadConfig, normalizeConfig, setActivePage, isDirty, canUndo, undo, currentPage, addPage, duplicatePage, deletePage, movePage, updatePageField, PAGE_CAP, addPageFromTemplate, markSaved, updateField, addMessage, removeMessage, setMessageType, addKeytimesEntry, removeKeytimesEntry, syncButtonStates, selectGroupNames, normalizeLedStyle } from './formStore';
+import { formState, loadConfig, normalizeConfig, setActivePage, isDirty, canUndo, undo, currentPage, addPage, duplicatePage, deletePage, movePage, updatePageField, PAGE_CAP, addPageFromTemplate, markSaved, updateField, addMessage, removeMessage, setMessageType, addKeytimesEntry, removeKeytimesEntry, syncButtonStates, selectGroupNames, normalizeLedStyle, updateExpressionField, DEFAULT_EXPRESSION } from './formStore';
 import type { MidiCaptainConfig, DeviceType, Page } from './types';
 
 // Minimal valid config: one1 = 1 button per page, so validation stays green.
@@ -84,6 +84,28 @@ describe('addPage', () => {
     addPage();
     undo();
     expect(get(formState).config.pages).toHaveLength(1);
+  });
+});
+
+describe('updateExpressionField', () => {
+  it('writes the block, off by default, on the first edit of a page without one (#160)', () => {
+    loadConfig(makeConfig(2, 'std10'));
+    updateExpressionField('exp2', 'enabled', true);
+    const pages = get(formState).config.pages;
+    expect(pages[0].expression).toEqual({ ...DEFAULT_EXPRESSION, exp2: { ...DEFAULT_EXPRESSION.exp2, enabled: true } });
+    expect(DEFAULT_EXPRESSION.exp1.enabled).toBe(false);
+    expect(DEFAULT_EXPRESSION.exp2.enabled).toBe(false);
+    expect(pages[1].expression).toBeUndefined();
+  });
+
+  it('edits one field of an existing block', () => {
+    const cfg = makeConfig(1, 'std10');
+    cfg.pages[0].expression = structuredClone(DEFAULT_EXPRESSION);
+    loadConfig(cfg);
+    updateExpressionField('exp1', 'cc', 7);
+    const exp = get(formState).config.pages[0].expression!;
+    expect(exp.exp1.cc).toBe(7);
+    expect(exp.exp2).toEqual(DEFAULT_EXPRESSION.exp2);
   });
 });
 

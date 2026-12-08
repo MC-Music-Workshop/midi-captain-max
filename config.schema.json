@@ -727,8 +727,8 @@
       "properties": {
         "enabled": {
           "type": "boolean",
-          "default": true,
-          "description": "Enable/disable this expression pedal."
+          "default": false,
+          "description": "Enable/disable this expression pedal. Off when a page has no expression block: an empty jack floats and would send a stream of CCs (#160)."
         },
         "cc": {
           "$ref": "#/definitions/MidiByte",

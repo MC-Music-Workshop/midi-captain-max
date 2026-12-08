@@ -1,5 +1,5 @@
 import { writable, derived, get } from 'svelte/store';
-import type { MidiCaptainConfig, ButtonConfig, ButtonLike, EncoderConfig, EncoderPush, DeviceType, KeytimesEntry, KeytimesMessage, LedStyle, MessageType, Page } from './types';
+import type { MidiCaptainConfig, ButtonConfig, ButtonLike, EncoderConfig, EncoderPush, ExpressionPedals, DeviceType, KeytimesEntry, KeytimesMessage, LedStyle, MessageType, Page } from './types';
 import { validateConfig, keytimesUsesCcStep, buttonTurnsOff, ledStylesIgnored } from './validation';
 
 interface FormState {
@@ -632,6 +632,25 @@ const DEFAULT_ENCODER: EncoderConfig = {
   enabled: true, cc: 11, label: 'ENC', min: 0, max: 127, initial: 64,
   push: { enabled: true, cc: 14, label: 'PUSH', mode: 'momentary' },
 };
+
+// The firmware's defaults for a page with no expression block (code.py switch_page):
+// both off, since an empty jack floats and would send a stream of CCs (#160).
+export const DEFAULT_EXPRESSION: ExpressionPedals = {
+  exp1: { enabled: false, cc: 12, label: 'EXP1', min: 0, max: 127, polarity: 'normal', threshold: 2 },
+  exp2: { enabled: false, cc: 13, label: 'EXP2', min: 0, max: 127, polarity: 'normal', threshold: 2 },
+};
+
+// Edit one expression pedal field on the active page. A page without the block
+// shows DEFAULT_EXPRESSION; its first edit writes the block, starting from those.
+export function updateExpressionField(pedal: 'exp1' | 'exp2', field: string, value: any) {
+  if (get(currentPage).expression) {
+    updateField(`expression.${pedal}.${field}`, value);
+    return;
+  }
+  const block = structuredClone(DEFAULT_EXPRESSION);
+  (block[pedal] as Record<string, any>)[field] = value;
+  updateField('expression', block);
+}
 
 export function addPage() {
   _commitConfigMutation(cfg => {

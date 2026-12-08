@@ -19,7 +19,6 @@ from core.config import (
     validate_config,
     validate_encoder_push,
     get_encoder_config,
-    get_expression_config,
     get_button_state_config,
     to_pages,
     get_active_page,

@@ -715,16 +715,31 @@ if HAS_SEG_DISPLAY:
                            baudrate=SEG_DISPLAY_BAUDRATE, timeout=0.1)
     _SEG_DIGITS = [0x3F, 0x06, 0x5B, 0x4F, 0x66, 0x6D, 0x7D, 0x07, 0x7F, 0x6F]
 
+    # The controller wants each frame SEG_DISPLAY_REPEATS times, SEG_DISPLAY_DELAY_MS
+    # apart (the OEM firmware's DP_SEND1..3 states). The main loop sends the copies:
+    # sleeping between them froze the pedal ~130 ms per update, switches unread.
+    _seg_frame = None
+    _seg_left = 0
+    _seg_next = 0.0
+
     def _seg_display_number(n):
-        """Send a number (0-999) to the 3-digit 7-segment display."""
+        """Show a number (0-999) on the 3-digit 7-segment display. Replaces a frame still being repeated."""
+        global _seg_frame, _seg_left
         n = max(0, min(999, int(n)))
         d1 = _SEG_DIGITS[(n // 100) % 10] if n >= 100 else 0x00
         d2 = _SEG_DIGITS[(n // 10) % 10] if n >= 10 else 0x00
         d3 = _SEG_DIGITS[n % 10]
-        frame = bytes([SEG_DISPLAY_HEADER, d1, d2, d3, SEG_DISPLAY_FOOTER])
-        for _ in range(SEG_DISPLAY_REPEATS):
-            _seg_uart.write(frame)
-            time.sleep(SEG_DISPLAY_DELAY_MS / 1000.0)
+        _seg_frame = bytes([SEG_DISPLAY_HEADER, d1, d2, d3, SEG_DISPLAY_FOOTER])
+        _seg_left = SEG_DISPLAY_REPEATS
+        service_seg_display()
+
+    def service_seg_display():
+        """Send the next copy of the current frame once SEG_DISPLAY_DELAY_MS has passed since the last."""
+        global _seg_left, _seg_next
+        if _seg_left and time.monotonic() >= _seg_next:
+            _seg_uart.write(_seg_frame)
+            _seg_left -= 1
+            _seg_next = time.monotonic() + SEG_DISPLAY_DELAY_MS / 1000.0
 
     def _seg_boot_animation():
         """Chase outer segments around all digits, mimicking the power-on LCD dance."""
@@ -1260,21 +1275,14 @@ def _process_midi_msg(msg, source="USB"):
             apply_keytimes_entry_render(kt_state, press, buttons[i][press][extra["entry"]])
             kt_state.last_fired = press
             _render_keytimes_led(i + 1, kt_state, buttons[i])
-            update_status(f"RX CC{cc}={val}")
         elif action == "select":
             update_select_group(i + 1, buttons[i].get("select_group", ""))
-            update_status(f"RX CC{cc}={val}")
         elif action == "state":
             btn_config = buttons[i]
             cc_on = btn_config.get("cc_on", 127)
             cc_off = btn_config.get("cc_off", 0)
             new_state = button_states[i].on_midi_receive(val, cc_on, cc_off)
             set_button_state(i + 1, new_state)
-            update_status(f"RX CC{cc}={val}")
-        elif action == "ignored":
-            # Select-claimed CC, value matched no cc_on: consumed without
-            # state change (pre-#155 shielding restored, #163).
-            update_status(f"RX CC{cc}={val}")
 
     elif isinstance(msg, NoteOn):
         note = msg.note
@@ -1285,7 +1293,6 @@ def _process_midi_msg(msg, source="USB"):
         if i is not None:
             button_states[i].state = vel > 0
             set_button_state(i + 1, vel > 0)
-            update_status(f"RX Note{note}")
 
     elif isinstance(msg, NoteOff):
         note = msg.note
@@ -1295,7 +1302,6 @@ def _process_midi_msg(msg, source="USB"):
         if i is not None:
             button_states[i].state = False
             set_button_state(i + 1, False)
-            update_status(f"RX NoteOff{note}")
 
     elif isinstance(msg, ProgramChange):
         program = msg.patch
@@ -1969,6 +1975,8 @@ while True:
         handle_encoder()
     if HAS_EXPRESSION:
         handle_expression()
+    if HAS_SEG_DISPLAY:
+        service_seg_display()
     if DEV_MODE:
         # Throttled reclaimable-RAM sample. gc.collect() first so the reading
         # reflects true free heap (not transient uncollected garbage); only

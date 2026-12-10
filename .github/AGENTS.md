@@ -20,7 +20,7 @@
 
 ### CI retry (`ci-retry.yml`) — Triggered when a CI run completes
 
-- GitHub sometimes can't find a hosted macOS runner: the macOS build waits ~15 min, then GitHub cancels it with no runner ("The job was not acquired by Runner of type hosted even after multiple attempts") and the run fails. It happened 4 times on 2026-12-07 and 12-08, once on a release tag
+- GitHub sometimes can't find a hosted macOS runner: the macOS build waits ~15 min, then GitHub cancels it with no runner ("The job was not acquired by Runner of type hosted even after multiple attempts") and the run fails. It happened 5 times between 2026-12-07 and 12-09, once on a release tag
 - When every job that didn't pass was cancelled without a runner, it re-runs the run's failed jobs once (`gh run rerun --failed`, needs `actions: write`). It leaves alone a real failure, a second attempt, a run cancelled by a newer push, and a run whose branch has moved on: re-running an older run would cancel the newer one through `ci.yml`'s concurrency group
 - `workflow_run` workflows run from the default branch's copy, so a change to it takes effect only once merged
 - A starved tag build still fails its release: `release.yml`'s job gives up after 10 minutes, before the retry starts. Re-run the release once CI passes
@@ -36,7 +36,7 @@
 ### Release (`release.yml`) — Triggered on `v*` tag pushes
 
 - Downloads artifacts from the CI run for the same commit (by SHA)
-- Polls for up to 30 minutes waiting for CI to complete
+- Waits up to 10 minutes (the job's `timeout-minutes`) for CI to complete
 - Fails fast if CI fails or is cancelled
 - Creates and publishes the GitHub Release with artifacts (no drafts)
 - Auto-detects alpha/beta/rc for the pre-release flag; stable releases are marked Latest

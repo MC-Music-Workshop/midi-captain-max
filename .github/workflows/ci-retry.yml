@@ -27,13 +27,14 @@ jobs:
           HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
           HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
         run: |
-          # Every job that didn't pass. One that never got a runner is cancelled with no
-          # runner name; anything else failed on its own, so leave the run alone.
-          gh api "repos/$GH_REPO/actions/runs/$RUN_ID/attempts/1/jobs" --paginate \
-            --jq '.jobs[] | select(.conclusion != "success" and .conclusion != "skipped")
-                  | [.name, .conclusion, .runner_name] | @tsv' | tee failed.tsv
-          if [ ! -s failed.tsv ] || awk -F'\t' '$2 != "cancelled" || $3 != "" { real = 1 } END { exit !real }' failed.tsv; then
-            echo "Not only jobs without a runner failed: not re-running."
+          # Jobs that failed on their own: every job that didn't pass, except one GitHub
+          # cancelled before it got a runner (cancelled, no runner name). If any, leave the
+          # run alone. An API error stops the step here, so a skipped retry shows up red.
+          REAL=$(gh api "repos/$GH_REPO/actions/runs/$RUN_ID/attempts/1/jobs" --paginate \
+            --jq '.jobs[] | select(.conclusion != "success" and .conclusion != "skipped"
+                  and (.conclusion != "cancelled" or (.runner_name // "") != "")) | .name')
+          if [ -n "$REAL" ]; then
+            echo "Failed on their own, not re-running: $REAL"
             exit 0
           fi
           # Re-running an older commit's run would cancel a newer one (ci.yml's

@@ -18,6 +18,13 @@
 
 **Firmware-zip artifact uses `archive: false`.** The zip payload is already compressed, so we skip GitHub's outer zip wrapper. `archive: false` ignores the `name:` input and takes the artifact name from the file's basename. Don't reintroduce `compression-level: 0` — empirically tested, it made the artifact ~10% *larger* (wrapper metadata compresses even when payload doesn't).
 
+### CI retry (`ci-retry.yml`) — Triggered when a CI run completes
+
+- GitHub sometimes can't find a hosted macOS runner: the macOS build waits ~15 min, then GitHub cancels it with no runner ("The job was not acquired by Runner of type hosted even after multiple attempts") and the run fails. It happened 4 times on 2026-12-07 and 12-08, once on a release tag
+- When every job that didn't pass was cancelled without a runner, it re-runs the run's failed jobs once (`gh run rerun --failed`, needs `actions: write`). It leaves alone a real failure, a second attempt, a run cancelled by a newer push, and a run whose branch has moved on: re-running an older run would cancel the newer one through `ci.yml`'s concurrency group
+- `workflow_run` workflows run from the default branch's copy, so a change to it takes effect only once merged
+- A starved tag build still fails its release: `release.yml`'s job gives up after 10 minutes, before the retry starts. Re-run the release once CI passes
+
 ### Wokwi (`wokwi.yml`) — Triggered on PR opened (non-draft) / ready for review / `wokwi` label, or manually
 
 - Runs every `emulator/scenarios/<name>` on Wokwi's simulated STD10 (real CircuitPython 7.3.3) via `emulator/run-scenario.sh`, checks the firmware's serial lines, uploads `wokwi-serial-logs`

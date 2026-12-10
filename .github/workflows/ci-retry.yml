@@ -31,7 +31,7 @@ jobs:
           # runner name; anything else failed on its own, so leave the run alone.
           gh api "repos/$GH_REPO/actions/runs/$RUN_ID/attempts/1/jobs" --paginate \
             --jq '.jobs[] | select(.conclusion != "success" and .conclusion != "skipped")
-                  | [.name, .conclusion, (.runner_name // "")] | @tsv' | tee failed.tsv
+                  | [.name, .conclusion, .runner_name] | @tsv' | tee failed.tsv
           if [ ! -s failed.tsv ] || awk -F'\t' '$2 != "cancelled" || $3 != "" { real = 1 } END { exit !real }' failed.tsv; then
             echo "Not only jobs without a runner failed: not re-running."
             exit 0

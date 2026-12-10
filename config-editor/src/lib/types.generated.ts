@@ -726,7 +726,7 @@ export interface ExpressionPedals {
 }
 export interface ExpressionConfig {
   /**
-   * Enable/disable this expression pedal.
+   * Enable/disable this expression pedal. Off when a page has no expression block: an empty jack floats and would send a stream of CCs (#160).
    */
   enabled: boolean;
   /**

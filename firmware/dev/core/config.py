@@ -911,44 +911,6 @@ def get_encoder_config(cfg):
     }
 
 
-def get_expression_config(cfg):
-    """Extract expression pedal configuration with defaults.
-
-    Args:
-        cfg: Full config dict
-
-    Returns:
-        Expression config dict with exp1 and exp2
-    """
-    exp = get_active_page(cfg).get("expression", {})
-    exp1 = exp.get("exp1", {})
-    exp2 = exp.get("exp2", {})
-    global_channel = cfg.get("global_channel", 0)
-
-    return {
-        "exp1": {
-            "enabled": exp1.get("enabled", True),
-            "cc": exp1.get("cc", 12),
-            "label": exp1.get("label", "EXP1"),
-            "min": exp1.get("min", 0),
-            "max": exp1.get("max", 127),
-            "polarity": exp1.get("polarity", "normal"),
-            "threshold": exp1.get("threshold", 2),
-            "channel": exp1.get("channel", global_channel),
-        },
-        "exp2": {
-            "enabled": exp2.get("enabled", True),
-            "cc": exp2.get("cc", 13),
-            "label": exp2.get("label", "EXP2"),
-            "min": exp2.get("min", 0),
-            "max": exp2.get("max", 127),
-            "polarity": exp2.get("polarity", "normal"),
-            "threshold": exp2.get("threshold", 2),
-            "channel": exp2.get("channel", global_channel),
-        },
-    }
-
-
 def get_display_config(cfg):
     """Extract display configuration with defaults.
 

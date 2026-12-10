@@ -578,8 +578,8 @@ ENC_CHANNEL = 0
 ENC_STEPS = None
 
 exp_config = {}
-exp1_config = {"enabled": True, "cc": 12, "label": "EXP1", "min": 0, "max": 127, "polarity": "normal", "threshold": 2}
-exp2_config = {"enabled": True, "cc": 13, "label": "EXP2", "min": 0, "max": 127, "polarity": "normal", "threshold": 2}
+exp1_config = {"enabled": False, "cc": 12, "label": "EXP1", "min": 0, "max": 127, "polarity": "normal", "threshold": 2}
+exp2_config = {"enabled": False, "cc": 13, "label": "EXP2", "min": 0, "max": 127, "polarity": "normal", "threshold": 2}
 CC_EXP1 = 12
 CC_EXP2 = 13
 EXP1_CHANNEL = 0
@@ -1002,9 +1002,11 @@ def switch_page(n):
     ENC_CHANNEL = enc_config.get("channel", _page_channel)
     ENC_STEPS = enc_config.get("steps", None)
 
+    # A page without an expression block leaves both inputs off: an empty jack
+    # floats and its reading drifts, which would send a stream of CCs (#160).
     exp_config = active_page.get("expression", {})
-    exp1_config = exp_config.get("exp1", {"enabled": True, "cc": 12, "label": "EXP1", "min": 0, "max": 127, "polarity": "normal", "threshold": 2})
-    exp2_config = exp_config.get("exp2", {"enabled": True, "cc": 13, "label": "EXP2", "min": 0, "max": 127, "polarity": "normal", "threshold": 2})
+    exp1_config = exp_config.get("exp1", {"enabled": False, "cc": 12, "label": "EXP1", "min": 0, "max": 127, "polarity": "normal", "threshold": 2})
+    exp2_config = exp_config.get("exp2", {"enabled": False, "cc": 13, "label": "EXP2", "min": 0, "max": 127, "polarity": "normal", "threshold": 2})
     CC_EXP1 = exp1_config.get("cc", 12)
     CC_EXP2 = exp2_config.get("cc", 13)
     EXP1_CHANNEL = exp1_config.get("channel", _page_channel)
@@ -1841,7 +1843,7 @@ def handle_expression():
         return
 
     # Expression 1
-    if exp1_config.get("enabled", True) and exp1 is not None:
+    if exp1_config.get("enabled", False) and exp1 is not None:
         raw1 = exp1.value
         exp1_max = max(raw1, exp1_max)
         exp1_min = min(raw1, exp1_min)
@@ -1868,7 +1870,7 @@ def handle_expression():
                     exp1_label.text = f"{lbl}: {val1:3d}"
 
     # Expression 2
-    if exp2_config.get("enabled", True) and exp2 is not None:
+    if exp2_config.get("enabled", False) and exp2 is not None:
         raw2 = exp2.value
         exp2_max = max(raw2, exp2_max)
         exp2_min = min(raw2, exp2_min)

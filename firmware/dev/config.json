@@ -83,7 +83,7 @@
       },
       "expression": {
         "exp1": {
-          "enabled": true,
+          "enabled": false,
           "cc": 12,
           "label": "EXP1",
           "min": 0,
@@ -92,7 +92,7 @@
           "threshold": 2
         },
         "exp2": {
-          "enabled": true,
+          "enabled": false,
           "cc": 13,
           "label": "EXP2",
           "min": 0,

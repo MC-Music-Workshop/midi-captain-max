@@ -114,7 +114,7 @@ cd config-editor && npm run generate:types       # regenerate types from schema
 
 Firmware runtime (`code.py` press/RX handling) is tested on desktop mocks with the `boot` fixture, and on simulated CircuitPython with Wokwi scenarios (`./emulator/run-scenario.sh emulator/scenarios/<name>`, uses Wokwi cloud minutes). See [`tests/AGENTS.md`](tests/AGENTS.md) and [`emulator/README.md`](emulator/README.md).
 
-Hardware bench tests (real pedal, run before firmware releases): `tools/bench/run.sh`; setup and pass criteria in [`docs/bench-tests.md`](docs/bench-tests.md). LED looks and speeds are checked through a bench webcam with `tools/bench/led-cam.py`; the `bench-led-camera` skill (`.claude/skills/`) has the selftest → recalibrate → watch order.
+Hardware bench tests (real pedal, run before firmware releases): `tools/bench/run.sh`; setup and pass criteria in [`docs/bench-tests.md`](docs/bench-tests.md). LED looks and speeds, and the STD10's screen, are checked through a bench webcam with `tools/bench/led-cam.py`; the `pedal-bench` skill (`.claude/skills/`) has the bench workflow: checking nobody else is using the pedals, test configs and restoring, installing builds and the release, load measurements, and the camera's selftest → recalibrate → watch order.
 
 ### Linting
 

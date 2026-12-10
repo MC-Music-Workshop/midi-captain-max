@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Camera LED check: watch a pedal's LEDs through a webcam and report what each switch shows.
 
-  snap OUT.png                       save one frame, to aim the camera
+  snap OUT.png [--screen]            save one frame, to aim the camera (--screen: only an STD10's screen, 2x)
   selftest --serial PORT             check the saved map still lines up (after a bump, recalibrate)
   calibrate --serial PORT            find each LED in the frame, save the map, then selftest
   watch --map DEVICE [--expect SPEC] classify each switch: off, solid, flash or spin, with speed
@@ -347,6 +347,30 @@ def separate(lits, k, box, w, h, step=2, reach=40):
   return [max(x - r, 0), max(y - r, 0), min(x + r + 1, w), min(y + r + 1, h)]
 
 
+def screen_box(m):
+  """Where an STD10's screen is in the frame: between switches 2-3 (top row) and 7-8
+  (bottom row), found from the LED map so it follows the camera's aim."""
+  def center(sw):
+    bs = [led["box"] for i, led in enumerate(m["leds"]) if i // 3 + 1 == sw]
+    return sum((b[0] + b[2]) / 2 for b in bs) / len(bs), sum((b[1] + b[3]) / 2 for b in bs) / len(bs)
+  (x2, y2), (x3, y3), (x7, y7), (x8, y8) = (center(s) for s in (2, 3, 7, 8))
+  cx, cy = (x2 + x3 + x7 + x8) / 4, (y2 + y3 + y7 + y8) / 4
+  w, h = 0.45 * (x3 - x2 + x8 - x7), 0.425 * (y7 - y2 + y8 - y3)  # 90% / 85% of the switch spacing
+  return [int(cx - w / 2), int(cy - h / 2), int(cx + w / 2), int(cy + h / 2)]
+
+
+def crop(px, w, box, scale=1):
+  """The BGRA pixels inside box, each repeated scale x scale. Returns (pixels, width, height)."""
+  x0, y0, x1, y1 = box
+  rows = []
+  for y in range(y0, y1):
+    row = px[(y * w + x0) * 4:(y * w + x1) * 4]
+    if scale > 1:
+      row = b"".join(row[i:i + 4] * scale for i in range(0, len(row), 4))
+    rows += [row] * scale
+  return b"".join(rows), (x1 - x0) * scale, (y1 - y0) * scale
+
+
 def default_camera(name):
   """--camera, else the camera of the most recent calibration. Never just the
   first camera: on a desk that is often the one facing the person."""
@@ -484,8 +508,13 @@ def run_selftest(cam, repl, m):
 
 
 def cmd_snap(args):
-  cam = Camera(default_camera(args.camera))
-  write_png(args.out, cam.settled(), cam.w, cam.h)
+  if args.screen:
+    m = load_map("std10")
+    cam = Camera(args.camera or m["camera"], m["width"], m["height"])
+    write_png(args.out, *crop(cam.settled(), cam.w, screen_box(m), 2))
+  else:
+    cam = Camera(default_camera(args.camera))
+    write_png(args.out, cam.settled(), cam.w, cam.h)
   cam.close()
   print(f"saved {args.out}")
 
@@ -558,6 +587,7 @@ def main():
   sub = ap.add_subparsers(dest="cmd", required=True)
   p = sub.add_parser("snap", help="save one frame")
   p.add_argument("out")
+  p.add_argument("--screen", action="store_true", help="only an STD10's screen, enlarged 2x (placed from the saved std10 map)")
   p = sub.add_parser("calibrate", help="locate each LED, then selftest (stops the firmware for a minute or two)")
   p.add_argument("--serial", required=True, help="pedal serial port, e.g. /dev/cu.usbmodem1101")
   p.add_argument("--map", help=f"where to save the map; default {MAPS}/DEVICE.json (a PNG with the LED boxes goes beside it)")

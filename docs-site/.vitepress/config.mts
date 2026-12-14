@@ -31,6 +31,15 @@ export default defineConfig({
   appearance: 'dark',
   cleanUrls: true,
 
+  // News pages aren't in the Guides sidebar, so its prev/next links ("Next
+  // page: Installation") don't belong under a post.
+  transformPageData(pageData) {
+    if (pageData.relativePath.startsWith('news/')) {
+      pageData.frontmatter.prev = false
+      pageData.frontmatter.next = false
+    }
+  },
+
   themeConfig: {
     nav: [
       // Escapes the /docs/ base to reach the hand-built landing page one
@@ -40,6 +49,7 @@ export default defineConfig({
       // part of this VitePress build, so the SPA router's click handler
       // would otherwise intercept it and fail to find a matching route.
       { text: 'Home', link: '../', target: '_self' },
+      { text: 'News', link: '/news/' },
       { text: 'GitHub', link: 'https://github.com/MC-Music-Workshop/midi-captain-max' },
     ],
     sidebar: [
@@ -51,6 +61,7 @@ export default defineConfig({
           { text: 'Multiple Messages', link: '/multiple-messages' },
           { text: 'HID: Keyboard and Mouse', link: '/hid' },
           { text: 'Keytimes', link: '/keytimes' },
+          { text: 'LED Styles', link: '/led-styles' },
           { text: 'Inbound MIDI', link: '/inbound-midi' },
           { text: 'Page Control (MIDI-IN)', link: '/page-control' },
           { text: 'MIDI Routing Matrix', link: '/midi-thru' },

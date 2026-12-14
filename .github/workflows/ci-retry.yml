@@ -3,18 +3,20 @@ name: CI retry
 # GitHub sometimes can't find a hosted macOS runner for CI's macOS build: the job
 # waits ~15 min, then GitHub cancels it ("The job was not acquired by Runner of type
 # hosted even after multiple attempts") and the run fails with nothing wrong in the
-# code. When that's the only reason a CI run failed, re-run its failed jobs once.
+# code. CI's retry-macos job starts this workflow when that happens. When it's the
+# only reason the CI run failed, re-run its failed jobs once.
 on:
-  workflow_run:
-    workflows: [CI]
-    types: [completed]
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: CI run ID
+        required: true
 
 jobs:
   retry:
-    # A run cancelled by a newer push ends "cancelled", not "failure", so it's left alone.
-    if: github.event.workflow_run.conclusion == 'failure' && github.event.workflow_run.run_attempt == 1
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    # CI's other jobs can still be running: their timeouts are at most 30 minutes.
+    timeout-minutes: 30
     permissions:
       actions: write
       contents: read
@@ -23,10 +25,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          RUN_ID: ${{ github.event.workflow_run.id }}
-          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
-          HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+          RUN_ID: ${{ inputs.run_id }}
         run: |
+          # GitHub re-runs only a run that has ended.
+          gh run watch "$RUN_ID" --interval 30 > /dev/null
+          HEAD_SHA=$(gh api "repos/$GH_REPO/actions/runs/$RUN_ID" --jq .head_sha)
+          # ci.yml starts this workflow on the CI run's own branch or tag.
+          HEAD_BRANCH=$GITHUB_REF_NAME
           # Jobs that failed on their own: every job that didn't pass, except one GitHub
           # cancelled before it got a runner (cancelled, no runner name). If any, leave the
           # run alone. An API error stops the step here, so a skipped retry shows up red.

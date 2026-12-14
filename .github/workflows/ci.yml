@@ -477,6 +477,25 @@ jobs:
           if-no-files-found: ignore
           retention-days: 90
 
+  # GitHub sometimes finds no hosted macOS runner and cancels the macOS job (see
+  # ci-retry.yml). A run can't re-run itself while it runs, so start ci-retry.yml,
+  # which waits for this run to end. Skipped unless the macOS job was cancelled;
+  # !cancelled() also skips it when a newer push cancelled the whole run.
+  retry-macos:
+    name: Retry macOS build
+    needs: build-config-editor-macos
+    if: ${{ !cancelled() && github.run_attempt == 1 && needs.build-config-editor-macos.result == 'cancelled' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: Start CI retry
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh workflow run ci-retry.yml --ref "$GITHUB_REF_NAME" -f run_id="$GITHUB_RUN_ID"
+
   build-config-editor-windows:
     name: Build Config Editor (Windows)
     runs-on: windows-latest

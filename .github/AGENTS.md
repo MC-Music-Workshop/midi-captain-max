@@ -18,11 +18,12 @@
 
 **Firmware-zip artifact uses `archive: false`.** The zip payload is already compressed, so we skip GitHub's outer zip wrapper. `archive: false` ignores the `name:` input and takes the artifact name from the file's basename. Don't reintroduce `compression-level: 0` — empirically tested, it made the artifact ~10% *larger* (wrapper metadata compresses even when payload doesn't).
 
-### CI retry (`ci-retry.yml`) — Triggered when a CI run completes
+### CI retry (`ci-retry.yml`) — Started by CI's `retry-macos` job
 
 - GitHub sometimes can't find a hosted macOS runner: the macOS build waits ~15 min, then GitHub cancels it with no runner ("The job was not acquired by Runner of type hosted even after multiple attempts") and the run fails. It happened 5 times between 2026-12-07 and 12-09, once on a release tag
-- When every job that didn't pass was cancelled without a runner, it re-runs the run's failed jobs once (`gh run rerun --failed`, needs `actions: write`). It leaves alone a real failure, a second attempt, a run cancelled by a newer push, and a run whose branch has moved on: re-running an older run would cancel the newer one through `ci.yml`'s concurrency group
-- `workflow_run` workflows run from the default branch's copy, so a change to it takes effect only once merged
+- `ci.yml`'s `retry-macos` job is skipped unless the macOS job ended `cancelled` on the first attempt. `!cancelled()` also skips it when a newer push cancelled the whole run (the macOS job then ends `cancelled` too, often with no runner). It starts `ci-retry.yml` with `gh workflow run` (needs `actions: write`) on the CI run's own branch or tag, so that copy of `ci-retry.yml` runs. A run can't re-run itself while it runs, so the retry is a separate workflow
+- `ci-retry.yml` waits for the CI run to end (`gh run watch`). When every job that didn't pass was cancelled without a runner, it re-runs the run's failed jobs once (`gh run rerun --failed`, needs `actions: write`). It leaves alone a real failure and a run whose branch has moved on: re-running an older run would cancel the newer one through `ci.yml`'s concurrency group
+- The no-runner case can't be caused on demand. To test `ci-retry.yml`, start it by hand with the ID of a CI run that ended `failure`
 - A starved tag build still fails its release: `release.yml`'s job gives up after 10 minutes, before the retry starts. Re-run the release once CI passes
 
 ### Wokwi (`wokwi.yml`) — Triggered on PR opened (non-draft) / ready for review / `wokwi` label, or manually

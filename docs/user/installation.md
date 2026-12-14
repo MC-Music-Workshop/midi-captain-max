@@ -58,7 +58,7 @@ The Config Editor checks for a newer version each time it starts. When one is ou
 
 ![Banner at the top of the Config Editor: "Config Editor v1.16.0 is available (you have v1.15.0)", with Update & Restart and Later buttons](./img/installation/app-update.png)
 
-The app stays on the channel you installed: a stable version is offered stable releases only; a beta or release candidate is offered newer betas, release candidates and stable releases; an alpha is offered every newer release. This works the same however you installed the app, including with Homebrew: `brew upgrade` and the in-app update install the same file.
+**Beta updates** (next to **Check for Updates**) chooses what you're offered: off, stable releases only; on, newer betas, release candidates and stable releases too. It starts on if you installed a beta and off if you installed a stable release, and updating keeps your choice, so a beta tester who updates to a stable release still gets the next beta. An alpha with **Beta updates** on is offered every newer release. This works the same however you installed the app, including with Homebrew: `brew upgrade` and the in-app update install the same file.
 
 After updating the app, connect your pedal: if its firmware is now older than the app's, update the firmware too (see below).
 

@@ -346,54 +346,88 @@ pub fn validate_config(json: String) -> Result<(), ConfigError> {
 /// Adafruit USB Vendor ID — all MIDI Captain devices use Adafruit CircuitPython boards
 const ADAFRUIT_VID: u16 = 0x239A;
 
-/// Find a CircuitPython serial port by looking for Adafruit VID.
+/// The chip ID of the device at `path` (its drive root, or a file on it such
+/// as `config.json`): the `UID:` line of `boot_out.txt`, which our `boot.py`
+/// prints (CircuitPython 8+ also writes it itself). CircuitPython uses the
+/// same ID for the USB serial number. `None` when there's no `UID:` line:
+/// firmware from before the line was added, or not power-cycled since.
+fn read_device_uid(path: &Path) -> Option<String> {
+    let root = if path.is_dir() { path } else { path.parent()? };
+    fs::read_to_string(root.join("boot_out.txt"))
+        .ok()?
+        .lines()
+        .find_map(|line| line.trim().strip_prefix("UID:"))
+        .map(|uid| uid.trim().to_string())
+        .filter(|uid| !uid.is_empty())
+}
+
+/// Adafruit-VID serial ports as `(port name, USB serial number)`.
 ///
-/// On macOS each USB serial device appears as both `/dev/cu.*` and `/dev/tty.*`.
-/// We deduplicate by USB serial number and prefer `cu.*` (doesn't block on open).
-fn find_device_serial_port(_device_path: &Path) -> Result<String, ConfigError> {
+/// On macOS each USB serial device appears as both `/dev/cu.*` and
+/// `/dev/tty.*`; keep `cu.*` (call-up port, doesn't block on carrier detect).
+/// Windows and Linux port names never contain `/tty.`.
+fn adafruit_ports() -> Result<Vec<(String, Option<String>)>, ConfigError> {
     let ports = serialport::available_ports().map_err(|e| ConfigError {
         message: format!("Failed to enumerate serial ports: {}", e),
         details: None,
     })?;
-
-    // Filter to Adafruit VID ports, preferring cu.* over tty.* on macOS
-    let mut adafruit_ports: Vec<_> = ports
-        .iter()
-        .filter(|p| {
-            matches!(
-                &p.port_type,
-                serialport::SerialPortType::UsbPort(info) if info.vid == ADAFRUIT_VID
-            )
+    Ok(ports
+        .into_iter()
+        .filter(|p| !p.port_name.contains("/tty."))
+        .filter_map(|p| match p.port_type {
+            serialport::SerialPortType::UsbPort(info) if info.vid == ADAFRUIT_VID => {
+                Some((p.port_name, info.serial_number))
+            }
+            _ => None,
         })
-        .collect();
+        .collect())
+}
 
-    // On macOS, cu.* and tty.* are the same physical device — deduplicate.
-    // Keep cu.* (call-up port, doesn't block waiting for carrier detect).
-    if adafruit_ports.len() > 1 {
-        let has_cu = adafruit_ports.iter().any(|p| p.port_name.contains("/cu."));
-        if has_cu {
-            adafruit_ports.retain(|p| p.port_name.contains("/cu."));
+/// Pick this device's port from `adafruit_ports()`.
+///
+/// With the device's `uid`, a port whose serial number matches is the one.
+/// A port that reports a *different* serial number is another board and is
+/// never picked. Only ports that report none fall back to the old rule:
+/// exactly one candidate, or refuse rather than restart the wrong board.
+fn pick_device_port(
+    candidates: &[(String, Option<String>)],
+    uid: Option<&str>,
+) -> Result<String, ConfigError> {
+    let ports: Vec<&(String, Option<String>)> = match uid {
+        Some(uid) => {
+            let matched: Vec<_> = candidates
+                .iter()
+                .filter(|(_, sn)| sn.as_deref().is_some_and(|sn| sn.eq_ignore_ascii_case(uid)))
+                .collect();
+            if matched.is_empty() {
+                candidates.iter().filter(|(_, sn)| sn.is_none()).collect()
+            } else {
+                matched
+            }
         }
-    }
+        None => candidates.iter().collect(),
+    };
 
-    match adafruit_ports.len() {
+    match ports.len() {
         0 => Err(ConfigError {
-            message: "No CircuitPython serial port found. Is the device connected?".to_string(),
+            message: "No serial port found for this device. Is it connected?".to_string(),
             details: None,
         }),
-        1 => Ok(adafruit_ports[0].port_name.clone()),
-        _ => {
-            // Multiple distinct Adafruit devices.
-            // Future: correlate by USB serial number.
-            Err(ConfigError {
-                message: format!(
-                    "Found {} CircuitPython devices. Disconnect other devices and try again.",
-                    adafruit_ports.len()
-                ),
-                details: None,
-            })
-        }
+        1 => Ok(ports[0].0.clone()),
+        n => Err(ConfigError {
+            message: format!(
+                "Found {} CircuitPython devices and can't tell which one this is. \
+                 Update its firmware and power-cycle it, or disconnect the others.",
+                n
+            ),
+            details: None,
+        }),
     }
+}
+
+/// Find the serial port of the device at `device_path`.
+fn find_device_serial_port(device_path: &Path) -> Result<String, ConfigError> {
+    pick_device_port(&adafruit_ports()?, read_device_uid(device_path).as_deref())
 }
 
 fn open_device_serial(path: &Path) -> Result<Box<dyn serialport::SerialPort>, ConfigError> {
@@ -699,28 +733,8 @@ pub fn detect_oem_v5_port() -> Result<Option<String>, ConfigError> {
     if !crate::device::scan_devices().is_empty() {
         return Ok(None);
     }
-    let ports = serialport::available_ports().map_err(|e| ConfigError {
-        message: format!("Failed to enumerate serial ports: {}", e),
-        details: None,
-    })?;
-    // Same VID filter + macOS cu/tty dedupe as find_device_serial_port.
-    let mut names: Vec<String> = ports
-        .iter()
-        .filter(|p| {
-            matches!(
-                &p.port_type,
-                serialport::SerialPortType::UsbPort(info) if info.vid == ADAFRUIT_VID
-            )
-        })
-        .map(|p| p.port_name.clone())
-        .collect();
-    if names.iter().any(|n| n.contains("/cu.")) {
-        names.retain(|n| !n.contains("/tty."));
-    }
-    Ok(match names.len() {
-        1 => Some(names.remove(0)),
-        _ => None, // zero, or ambiguous multiple — don't guess.
-    })
+    // Exactly one candidate, else None: zero, or ambiguous multiple — don't guess.
+    Ok(pick_device_port(&adafruit_ports()?, None).ok())
 }
 
 /// Tauri command: put a (confirmed-by-user) OEM FW5+ device into the RP2040
@@ -841,6 +855,57 @@ fn eject_volume(volume_path: &Path) -> Result<(), ConfigError> {
 #[cfg(all(test, not(target_os = "windows")))]
 mod tests {
     use super::*;
+
+    fn port(name: &str, sn: Option<&str>) -> (String, Option<String>) {
+        (name.to_string(), sn.map(str::to_string))
+    }
+
+    #[test]
+    fn device_uid_from_boot_out_via_root_or_config_path() {
+        let dir = tempfile::tempdir().unwrap();
+        let boot_out = dir.path().join("boot_out.txt");
+        let config = dir.path().join("config.json");
+        std::fs::write(&config, "{}").unwrap();
+        std::fs::write(
+            &boot_out,
+            "Adafruit CircuitPython 7.3.1 on 2022-06-22; Raspberry Pi Pico with rp2040\r\n\
+             Board ID:raspberry_pi_pico\r\nUID:E6614C311B7A8B2F\r\n🔒 USB drive disabled\r\n",
+        )
+        .unwrap();
+        assert_eq!(read_device_uid(dir.path()).as_deref(), Some("E6614C311B7A8B2F"));
+        assert_eq!(read_device_uid(&config).as_deref(), Some("E6614C311B7A8B2F"));
+
+        std::fs::write(&boot_out, "Board ID:raspberry_pi_pico\nUID:\n").unwrap();
+        assert_eq!(read_device_uid(dir.path()), None);
+    }
+
+    #[test]
+    fn picks_port_matching_uid_among_several() {
+        let ports = [
+            port("/dev/cu.usbmodem1101", Some("AAAA")),
+            port("/dev/cu.usbmodem1201", Some("BBBB")),
+        ];
+        assert_eq!(pick_device_port(&ports, Some("bbbb")).unwrap(), "/dev/cu.usbmodem1201");
+    }
+
+    #[test]
+    fn never_picks_a_port_with_a_different_serial_number() {
+        let ports = [port("COM5", Some("AAAA"))];
+        assert!(pick_device_port(&ports, Some("BBBB")).is_err());
+    }
+
+    #[test]
+    fn without_uid_keeps_single_device_rule() {
+        assert_eq!(pick_device_port(&[port("COM5", Some("AAAA"))], None).unwrap(), "COM5");
+        let two = [port("COM5", Some("AAAA")), port("COM6", Some("BBBB"))];
+        assert!(pick_device_port(&two, None).is_err());
+    }
+
+    #[test]
+    fn uid_known_but_ports_report_no_serial_falls_back_to_single_device_rule() {
+        assert_eq!(pick_device_port(&[port("COM5", None)], Some("AAAA")).unwrap(), "COM5");
+        assert!(pick_device_port(&[port("COM5", None), port("COM6", None)], Some("AAAA")).is_err());
+    }
 
     #[test]
     fn macos_volume_name_and_path() {

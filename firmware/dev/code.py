@@ -64,6 +64,7 @@ from core.config import (
 )
 from core.button import Switch, ButtonState, KeytimesButtonState, dispatch_keytimes_events, apply_keytimes_entry_render
 from core.display_model import build_screen, button_visual, keytimes_visual
+from core.led_style import style_frames, frame_index, resolve_button_led, resolve_keytimes_led
 from core.encoder import EncoderState
 from core.midi_rx import find_cc_rx_action, find_note_rx_target
 from core.cc_step import (
@@ -167,10 +168,14 @@ def detect_device_type():
 DETECTED_DEVICE = detect_device_type()
 print(f"Hardware detected: {DETECTED_DEVICE}")
 
+# A switch's three pixels in clockwise order around its ring. The STD10/Mini6/
+# NANO4 family is wired clockwise; the DUO2/ONE1 family overrides it.
+LED_RING = (0, 1, 2)
+
 # Now load appropriate device module
 if DETECTED_DEVICE == "one1":
     from devices.one1 import (
-        LED_PIN, LED_COUNT, SWITCH_PINS, switch_to_led,
+        LED_PIN, LED_COUNT, LED_RING, SWITCH_PINS, switch_to_led,
         ENCODER_A_PIN, ENCODER_B_PIN, EXP1_PIN, EXP2_PIN, BATTERY_PIN,
         SEG_DISPLAY_TX_PIN, SEG_DISPLAY_RX_PIN, SEG_DISPLAY_BAUDRATE,
         SEG_DISPLAY_HEADER, SEG_DISPLAY_FOOTER,
@@ -182,7 +187,7 @@ if DETECTED_DEVICE == "one1":
     HAS_EXPRESSION = False
 elif DETECTED_DEVICE == "duo2":
     from devices.duo2 import (
-        LED_PIN, LED_COUNT, SWITCH_PINS, switch_to_led,
+        LED_PIN, LED_COUNT, LED_RING, SWITCH_PINS, switch_to_led,
         ENCODER_A_PIN, ENCODER_B_PIN, EXP1_PIN, EXP2_PIN, BATTERY_PIN,
         SEG_DISPLAY_TX_PIN, SEG_DISPLAY_RX_PIN, SEG_DISPLAY_BAUDRATE,
         SEG_DISPLAY_HEADER, SEG_DISPLAY_FOOTER,
@@ -575,8 +580,8 @@ ENC_CHANNEL = 0
 ENC_STEPS = None
 
 exp_config = {}
-exp1_config = {"enabled": True, "cc": 12, "label": "EXP1", "min": 0, "max": 127, "polarity": "normal", "threshold": 2}
-exp2_config = {"enabled": True, "cc": 13, "label": "EXP2", "min": 0, "max": 127, "polarity": "normal", "threshold": 2}
+exp1_config = {"enabled": False, "cc": 12, "label": "EXP1", "min": 0, "max": 127, "polarity": "normal", "threshold": 2}
+exp2_config = {"enabled": False, "cc": 13, "label": "EXP2", "min": 0, "max": 127, "polarity": "normal", "threshold": 2}
 CC_EXP1 = 12
 CC_EXP2 = 13
 EXP1_CHANNEL = 0
@@ -610,6 +615,10 @@ BUTTON_SLOTS = BUTTON_COUNT + (1 if HAS_ENCODER else 0)
 pc_flash_timers = [0.0] * BUTTON_SLOTS  # Expiry time (monotonic) for PC button flash; 0 = inactive
 hid_flash_timers = [0.0] * BUTTON_SLOTS  # Same for HID buttons
 PC_FLASH_DURATION_MS = 200              # Default PC/HID button flash duration in ms
+# Running LED animations (led_on / led_off / keytimes entry led), one slot per
+# switch's LED group: [frames, speed_ms, start, shown_frame] or None. Set by
+# paint_led(), advanced by update_led_animations() in the main loop.
+led_anims = [None] * BUTTON_COUNT
 
 
 # =============================================================================
@@ -709,16 +718,31 @@ if HAS_SEG_DISPLAY:
                            baudrate=SEG_DISPLAY_BAUDRATE, timeout=0.1)
     _SEG_DIGITS = [0x3F, 0x06, 0x5B, 0x4F, 0x66, 0x6D, 0x7D, 0x07, 0x7F, 0x6F]
 
+    # The controller wants each frame SEG_DISPLAY_REPEATS times, SEG_DISPLAY_DELAY_MS
+    # apart (the OEM firmware's DP_SEND1..3 states). The main loop sends the copies:
+    # sleeping between them froze the pedal ~130 ms per update, switches unread.
+    _seg_frame = None
+    _seg_left = 0
+    _seg_next = 0.0
+
     def _seg_display_number(n):
-        """Send a number (0-999) to the 3-digit 7-segment display."""
+        """Show a number (0-999) on the 3-digit 7-segment display. Replaces a frame still being repeated."""
+        global _seg_frame, _seg_left
         n = max(0, min(999, int(n)))
         d1 = _SEG_DIGITS[(n // 100) % 10] if n >= 100 else 0x00
         d2 = _SEG_DIGITS[(n // 10) % 10] if n >= 10 else 0x00
         d3 = _SEG_DIGITS[n % 10]
-        frame = bytes([SEG_DISPLAY_HEADER, d1, d2, d3, SEG_DISPLAY_FOOTER])
-        for _ in range(SEG_DISPLAY_REPEATS):
-            _seg_uart.write(frame)
-            time.sleep(SEG_DISPLAY_DELAY_MS / 1000.0)
+        _seg_frame = bytes([SEG_DISPLAY_HEADER, d1, d2, d3, SEG_DISPLAY_FOOTER])
+        _seg_left = SEG_DISPLAY_REPEATS
+        service_seg_display()
+
+    def service_seg_display():
+        """Send the next copy of the current frame once SEG_DISPLAY_DELAY_MS has passed since the last."""
+        global _seg_left, _seg_next
+        if _seg_left and time.monotonic() >= _seg_next:
+            _seg_uart.write(_seg_frame)
+            _seg_left -= 1
+            _seg_next = time.monotonic() + SEG_DISPLAY_DELAY_MS / 1000.0
 
     def _seg_boot_animation():
         """Chase outer segments around all digits, mimicking the power-on LCD dance."""
@@ -813,17 +837,19 @@ def set_button_state(switch_idx, on):
     # Update LED
     led_idx = switch_to_led(switch_idx)
     if led_idx is not None:
-        if on:
-            rgb = color_rgb
-        elif off_color:
-            rgb = get_color(off_color)
+        if btn_config.get("led_on") or btn_config.get("led_off"):
+            # Per-LED colors / animation (LedStyle). The validator already
+            # dropped these for SLOT-mode cc_inc/cc_dec.
+            pattern, animation, speed_ms = resolve_button_led(btn_config, on, color_rgb)
         else:
-            rgb = get_off_color(color_rgb, off_mode)
-        base = led_idx * 3
-        for j in range(3):
-            if base + j < LED_COUNT:
-                pixels[base + j] = rgb
-        pixels.show()
+            if on:
+                rgb = color_rgb
+            elif off_color:
+                rgb = get_color(off_color)
+            else:
+                rgb = get_off_color(color_rgb, off_mode)
+            pattern, animation, speed_ms = (rgb, rgb, rgb), "solid", 0
+        paint_led(led_idx, pattern, animation, speed_ms)
 
     # Update display. Pass a config whose color is already resolved to the
     # current keytime state; button_visual() then applies the on/off rule
@@ -842,6 +868,57 @@ def paint_tile(idx, visual, text):
     _, box_palette = button_boxes[idx]
     box_palette[0] = visual.get("fill_color", 0x000000)
     box_palette[1] = visual["box_color"]
+
+
+def _write_led_frame(led_idx, frame):
+    base = led_idx * 3
+    for j in range(3):
+        p = base + LED_RING[j]
+        if p < LED_COUNT:
+            pixels[p] = frame[j]
+
+
+def paint_led(led_idx, pattern, animation, speed_ms):
+    """Show a switch's three-LED pattern and start (or keep) its animation.
+
+    A repaint with the same frames and speed keeps the running animation's
+    phase, so a host that resends the same state many times a second doesn't
+    restart a flash on every message and freeze it in its on phase. It still
+    rewrites the current frame: something else (the boot splash) may have
+    painted over these pixels.
+    """
+    frames = style_frames(pattern, animation)
+    frame = frames[0]
+    if len(frames) > 1:
+        current = led_anims[led_idx]
+        if current is not None and current[0] == frames and current[1] == speed_ms:
+            frame = frames[current[3]]
+        else:
+            led_anims[led_idx] = [frames, speed_ms, time.monotonic(), 0]
+    else:
+        led_anims[led_idx] = None
+    _write_led_frame(led_idx, frame)
+    pixels.show()
+
+
+def update_led_animations():
+    """Advance running LED animations. Call each main loop; cheap when idle.
+
+    Writes only the switches whose frame changed, then one pixels.show().
+    """
+    now = time.monotonic()
+    changed = False
+    for led_idx in range(BUTTON_COUNT):
+        anim = led_anims[led_idx]
+        if anim is None:
+            continue
+        i = frame_index(anim[2], now, anim[1], len(anim[0]))
+        if i != anim[3]:
+            anim[3] = i
+            _write_led_frame(led_idx, anim[0][i])
+            changed = True
+    if changed:
+        pixels.show()
 
 
 def init_leds():
@@ -932,9 +1009,11 @@ def switch_page(n):
     ENC_CHANNEL = enc_config.get("channel", _page_channel)
     ENC_STEPS = enc_config.get("steps", None)
 
+    # A page without an expression block leaves both inputs off: an empty jack
+    # floats and its reading drifts, which would send a stream of CCs (#160).
     exp_config = active_page.get("expression", {})
-    exp1_config = exp_config.get("exp1", {"enabled": True, "cc": 12, "label": "EXP1", "min": 0, "max": 127, "polarity": "normal", "threshold": 2})
-    exp2_config = exp_config.get("exp2", {"enabled": True, "cc": 13, "label": "EXP2", "min": 0, "max": 127, "polarity": "normal", "threshold": 2})
+    exp1_config = exp_config.get("exp1", {"enabled": False, "cc": 12, "label": "EXP1", "min": 0, "max": 127, "polarity": "normal", "threshold": 2})
+    exp2_config = exp_config.get("exp2", {"enabled": False, "cc": 13, "label": "EXP2", "min": 0, "max": 127, "polarity": "normal", "threshold": 2})
     CC_EXP1 = exp1_config.get("cc", 12)
     CC_EXP2 = exp2_config.get("cc", 13)
     EXP1_CHANNEL = exp1_config.get("channel", _page_channel)
@@ -1202,21 +1281,14 @@ def _process_midi_msg(msg, source="USB"):
             apply_keytimes_entry_render(kt_state, press, buttons[i][press][extra["entry"]])
             kt_state.last_fired = press
             _render_keytimes_led(i + 1, kt_state, buttons[i])
-            update_status(f"RX CC{cc}={val}")
         elif action == "select":
             update_select_group(i + 1, buttons[i].get("select_group", ""))
-            update_status(f"RX CC{cc}={val}")
         elif action == "state":
             btn_config = buttons[i]
             cc_on = btn_config.get("cc_on", 127)
             cc_off = btn_config.get("cc_off", 0)
             new_state = button_states[i].on_midi_receive(val, cc_on, cc_off)
             set_button_state(i + 1, new_state)
-            update_status(f"RX CC{cc}={val}")
-        elif action == "ignored":
-            # Select-claimed CC, value matched no cc_on: consumed without
-            # state change (pre-#155 shielding restored, #163).
-            update_status(f"RX CC{cc}={val}")
 
     elif isinstance(msg, NoteOn):
         note = msg.note
@@ -1227,7 +1299,6 @@ def _process_midi_msg(msg, source="USB"):
         if i is not None:
             button_states[i].state = vel > 0
             set_button_state(i + 1, vel > 0)
-            update_status(f"RX Note{note}")
 
     elif isinstance(msg, NoteOff):
         note = msg.note
@@ -1237,7 +1308,6 @@ def _process_midi_msg(msg, source="USB"):
         if i is not None:
             button_states[i].state = False
             set_button_state(i + 1, False)
-            update_status(f"RX NoteOff{note}")
 
     elif isinstance(msg, ProgramChange):
         program = msg.patch
@@ -1450,20 +1520,17 @@ def _render_keytimes_led(btn_num, state, btn_config):
 
     # LED: last_fired gates which layer wins, so a stale long color can't stick (#157),
     # unless long_overlay opts into the latching-modifier behavior (long decorates short).
+    # resolve_keytimes_led() applies the same rules plus each entry's LedStyle.
     long_overlay = btn_config.get("long_overlay", False)
-    rgb = resolve_keytimes_render_color(state.last_fired,
-                                        state.short_color, state.short_dim,
-                                        state.long_color, state.long_dim,
-                                        btn_config.get("color"),
-                                        long_overlay)
+    pattern, animation, speed_ms = resolve_keytimes_led(state.last_fired,
+                                                        state.short_color, state.short_dim, state.short_led,
+                                                        state.long_color, state.long_dim, state.long_led,
+                                                        btn_config.get("color"),
+                                                        long_overlay)
 
     led_idx = switch_to_led(btn_num)
     if led_idx is not None:
-        base = led_idx * 3
-        for j in range(3):
-            if base + j < LED_COUNT:
-                pixels[base + j] = rgb
-        pixels.show()
+        paint_led(led_idx, pattern, animation, speed_ms)
 
     if HAS_TFT and idx < len(button_labels):
         # Label text + colors follow the shared #143/#157 rules in
@@ -1776,7 +1843,7 @@ def handle_expression():
         return
 
     # Expression 1
-    if exp1_config.get("enabled", True) and exp1 is not None:
+    if exp1_config.get("enabled", False) and exp1 is not None:
         raw1 = exp1.value
         exp1_max = max(raw1, exp1_max)
         exp1_min = min(raw1, exp1_min)
@@ -1803,7 +1870,7 @@ def handle_expression():
                     exp1_label.text = f"{lbl}: {val1:3d}"
 
     # Expression 2
-    if exp2_config.get("enabled", True) and exp2 is not None:
+    if exp2_config.get("enabled", False) and exp2 is not None:
         raw2 = exp2.value
         exp2_max = max(raw2, exp2_max)
         exp2_min = min(raw2, exp2_min)
@@ -1905,10 +1972,13 @@ while True:
     handle_switches()
     flush_cc_step_updates()
     update_pc_flash_timers()
+    update_led_animations()
     if HAS_ENCODER:
         handle_encoder()
     if HAS_EXPRESSION:
         handle_expression()
+    if HAS_SEG_DISPLAY:
+        service_seg_display()
     if DEV_MODE:
         # Throttled reclaimable-RAM sample. gc.collect() first so the reading
         # reflects true free heap (not transient uncollected garbage); only

@@ -18,6 +18,13 @@
 
 **Firmware-zip artifact uses `archive: false`.** The zip payload is already compressed, so we skip GitHub's outer zip wrapper. `archive: false` ignores the `name:` input and takes the artifact name from the file's basename. Don't reintroduce `compression-level: 0` — empirically tested, it made the artifact ~10% *larger* (wrapper metadata compresses even when payload doesn't).
 
+### CI retry (`ci-retry.yml`) — Triggered when a CI run completes
+
+- GitHub sometimes can't find a hosted macOS runner: the macOS build waits ~15 min, then GitHub cancels it with no runner ("The job was not acquired by Runner of type hosted even after multiple attempts") and the run fails. It happened 5 times between 2026-12-07 and 12-09, once on a release tag
+- When every job that didn't pass was cancelled without a runner, it re-runs the run's failed jobs once (`gh run rerun --failed`, needs `actions: write`). It leaves alone a real failure, a second attempt, a run cancelled by a newer push, and a run whose branch has moved on: re-running an older run would cancel the newer one through `ci.yml`'s concurrency group
+- `workflow_run` workflows run from the default branch's copy, so a change to it takes effect only once merged
+- A starved tag build still fails its release: `release.yml`'s job gives up after 10 minutes, before the retry starts. Re-run the release once CI passes
+
 ### Wokwi (`wokwi.yml`) — Triggered on PR opened (non-draft) / ready for review / `wokwi` label, or manually
 
 - Runs every `emulator/scenarios/<name>` on Wokwi's simulated STD10 (real CircuitPython 7.3.3) via `emulator/run-scenario.sh`, checks the firmware's serial lines, uploads `wokwi-serial-logs`
@@ -29,7 +36,7 @@
 ### Release (`release.yml`) — Triggered on `v*` tag pushes
 
 - Downloads artifacts from the CI run for the same commit (by SHA)
-- Polls for up to 30 minutes waiting for CI to complete
+- Waits up to 10 minutes (the job's `timeout-minutes`) for CI to complete
 - Fails fast if CI fails or is cancelled
 - Creates and publishes the GitHub Release with artifacts (no drafts)
 - Auto-detects alpha/beta/rc for the pre-release flag; stable releases are marked Latest
@@ -47,7 +54,7 @@
 
 ### In-app updates (#18)
 
-The Config Editor checks `https://raw.githubusercontent.com/<repo>/updater/{stable,beta,alpha}.json` (`config-editor/src-tauri/src/updates.rs`): an alpha build follows `alpha.json`, a beta or rc build `beta.json`, a stable build `stable.json`. Clicking Update downloads the platform's installer named in the feed, verifies it against the public key in `tauri.conf.json` (`plugins.updater.pubkey`), installs it and restarts.
+The Config Editor checks `https://raw.githubusercontent.com/<repo>/updater/{stable,beta,alpha}.json` (`config-editor/src-tauri/src/updates.rs`). The header's **Beta updates** checkbox picks the feed: off → `stable.json`; on → `beta.json`, or `alpha.json` on an alpha build. Until the user sets it, it follows the running build (on for any prerelease); installing an update saves it (`localStorage` `mcm.betaUpdates`). That save is load-bearing: `beta.json` also carries stables, and when the feed was picked from the running version alone, a beta that updated to a stable dropped to `stable.json` and was never offered a beta again. Clicking Update downloads the platform's installer named in the feed, verifies it against the public key in `tauri.conf.json` (`plugins.updater.pubkey`), installs it and restarts.
 
 - **Signing key**: `TAURI_SIGNING_PRIVATE_KEY` + `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` repo secrets (minisign key from `npx tauri signer generate`). The maintainer's copies are `~/.tauri/midi-captain-max-updater.key` and `.key.password`. **Don't use an empty password**: a key generated with `-p ""` fails to sign ("Wrong password for that key") because an empty password variable reads as "no password", and an unset secret arrives as exactly that. **Losing it means shipped apps can't verify any future update**: rotating needs a release signed with the old key that carries the new public key. Unset secret → CI builds without update artifacts and the feeds don't move (warning, not failure)
 - **CI** passes `--config '{"bundle":{"createUpdaterArtifacts":true}}'` only when the secret is set, producing `.app.tar.gz` + `.sig` (macOS), `.msi.sig` / `-setup.exe.sig` (Windows) and `.AppImage.sig` / `.deb.sig` (Linux). The `.sig` files ride along in the existing artifacts; the macOS archive is its own artifact, `config-editor-updater-macos`
@@ -89,6 +96,7 @@ git push origin v1.0.0-alpha.1
 2. Push tag `v1.x.0` (CI must trigger on tags so version is baked in correctly)
 3. CI builds artifacts with clean version
 4. Release workflow publishes the release (stable releases become Latest) and updates the Homebrew casks — test with a beta or rc tag first
+5. For a stable release, write the announcement as a post in `docs/user/news/` (front matter `title`, `date`, `summary`; the News page lists posts from it). Merging it to `main` publishes it with the docs. Reddit and other channels get a short version that links to the post
 
 **Tauri binary versions are baked at build time.** They cannot be patched post-build due to code signing. This is why CI must run on the tag.
 

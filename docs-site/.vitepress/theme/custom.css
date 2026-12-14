@@ -48,3 +48,29 @@
   border-radius: 6px;
   box-shadow: 0 8px 40px rgba(0, 0, 0, 0.5);
 }
+
+/* News: the post list and each post's date */
+.post-date,
+.news-list time {
+  display: block;
+  font-size: 0.875rem;
+  color: var(--vp-c-text-2);
+}
+
+.vp-doc .news-list {
+  list-style: none;
+  padding-left: 0;
+}
+
+.vp-doc .news-list li {
+  margin: 0 0 1.75rem;
+}
+
+.vp-doc .news-list a {
+  font-size: 1.15rem;
+  font-weight: 600;
+}
+
+.vp-doc .news-list p {
+  margin: 0.25rem 0 0;
+}

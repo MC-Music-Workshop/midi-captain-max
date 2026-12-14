@@ -96,6 +96,7 @@ git push origin v1.0.0-alpha.1
 2. Push tag `v1.x.0` (CI must trigger on tags so version is baked in correctly)
 3. CI builds artifacts with clean version
 4. Release workflow publishes the release (stable releases become Latest) and updates the Homebrew casks — test with a beta or rc tag first
+5. For a stable release, write the announcement as a post in `docs/user/news/` (front matter `title`, `date`, `summary`; the News page lists posts from it). Merging it to `main` publishes it with the docs. Reddit and other channels get a short version that links to the post
 
 **Tauri binary versions are baked at build time.** They cannot be patched post-build due to code signing. This is why CI must run on the tag.
 

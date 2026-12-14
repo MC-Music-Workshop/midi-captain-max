@@ -2,6 +2,8 @@
 
 User guides for **MIDI Captain MAX (MCM)** — open-source firmware and a desktop config editor for the PaintAudio MIDI Captain.
 
+Release announcements are on the [News](./news/) page.
+
 ## Guides
 
 - [Installation](./installation.md) — install the Config Editor and keep it updated, install or update the firmware, first install on OEM devices, recovery

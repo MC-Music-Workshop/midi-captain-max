@@ -36,9 +36,18 @@ from adafruit_midi.control_change import ControlChange
 from adafruit_midi.program_change import ProgramChange
 from adafruit_midi.note_on import NoteOn
 from adafruit_midi.note_off import NoteOff
-# Imported to register the SysEx message type so receive() parses incoming
-# F0...F7 and MIDI thru can forward it; not dispatched locally.
+# Imported only to register these message types so receive() parses them and
+# MIDI thru can forward them (#258); not dispatched locally. An unregistered
+# type is dropped by every thru route.
 from adafruit_midi.system_exclusive import SystemExclusive
+from adafruit_midi.pitch_bend import PitchBend
+from adafruit_midi.channel_pressure import ChannelPressure
+from adafruit_midi.polyphonic_key_pressure import PolyphonicKeyPressure
+from adafruit_midi.timing_clock import TimingClock
+from adafruit_midi.start import Start
+from adafruit_midi.stop import Stop
+from adafruit_midi.midi_continue import Continue
+from adafruit_midi.mtc_quarter_frame import MtcQuarterFrame
 
 # Import core modules (testable logic)
 from core.colors import COLORS, get_color, dim_color, rgb_to_hex, get_off_color, compute_keytimes_led_color, resolve_keytimes_render_color

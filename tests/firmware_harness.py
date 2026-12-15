@@ -105,6 +105,14 @@ def _midi_modules():
         m = types.ModuleType("adafruit_midi." + sub)
         setattr(m, cls.__name__, cls)
         mods["adafruit_midi." + sub] = m
+    # Thru-only types: code.py imports them just to register them.
+    for sub, name in (("pitch_bend", "PitchBend"), ("channel_pressure", "ChannelPressure"),
+                      ("polyphonic_key_pressure", "PolyphonicKeyPressure"),
+                      ("timing_clock", "TimingClock"), ("start", "Start"), ("stop", "Stop"),
+                      ("midi_continue", "Continue"), ("mtc_quarter_frame", "MtcQuarterFrame")):
+        m = types.ModuleType("adafruit_midi." + sub)
+        setattr(m, name, type(name, (_Msg,), {}))
+        mods["adafruit_midi." + sub] = m
     return mods
 
 

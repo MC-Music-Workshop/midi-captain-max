@@ -1,51 +1,51 @@
 {
-  "version": "1.17.3-beta.1",
-  "notes": "https://github.com/MC-Music-Workshop/midi-captain-max/releases/tag/v1.17.3-beta.1",
-  "pub_date": "2026-12-10T21:28:13Z",
+  "version": "1.18.0-beta.1",
+  "notes": "https://github.com/MC-Music-Workshop/midi-captain-max/releases/tag/v1.18.0-beta.1",
+  "pub_date": "2026-12-15T15:56:22Z",
   "platforms": {
     "darwin-aarch64": {
-      "url": "https://github.com/MC-Music-Workshop/midi-captain-max/releases/download/v1.17.3-beta.1/MIDI-Captain-MAX-Config-Editor-v1.17.3-beta.1.app.tar.gz",
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRdkxMaEc5eHU2Q0lpUlZyc0VHT3l0cFlCNHIvMWNkZGNkcDEwaFhULzNadkx5VmxOOFA1QU42dGJZMzlvV05TK3VibE12Rk5ablhjLzBrajVjbFU0bXhLMmZxWlJyM1FvPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2OTM4MDM2CWZpbGU6TUlESSBDYXB0YWluIE1BWCBDb25maWcgRWRpdG9yLmFwcC50YXIuZ3oKQXRNZSswOTNlbyt1d0FMWHlaQ0VtaEd2bThNQzlKb2p3RVhwVFBlN2RNRG9FZ3lHRUFNWENwNVl5L3JSMi91NVFYdEtnUy8remdRdzZnbjNFRjNHQXc9PQo="
+      "url": "https://github.com/MC-Music-Workshop/midi-captain-max/releases/download/v1.18.0-beta.1/MIDI-Captain-MAX-Config-Editor-v1.18.0-beta.1.app.tar.gz",
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRdkxMaEc5eHU2Q0paTDlzcWlCY2FRbkNZMXUrYlF5akNlbXp1end5eTh6ZFRIV3lCbTQ2L3BXUjhSb2tYWG9vMWs2UW53Mk5CZUVvVkZkMzVvVWRPUGdpZitoaTJFM1E4PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3MzQ4NDU5CWZpbGU6TUlESSBDYXB0YWluIE1BWCBDb25maWcgRWRpdG9yLmFwcC50YXIuZ3oKNWxOU0FILzdDS2F2MS9hRVlnVXk4YUpjbGdtdTJZRnJhY2dVcC9RQVY3TGJRL2NPaGN2OVlJdER0TUxpMjdRS2xHVS9ETUwzUWJGVHpSSlNkNFdkQXc9PQo="
     },
     "darwin-x86_64": {
-      "url": "https://github.com/MC-Music-Workshop/midi-captain-max/releases/download/v1.17.3-beta.1/MIDI-Captain-MAX-Config-Editor-v1.17.3-beta.1.app.tar.gz",
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRdkxMaEc5eHU2Q0lpUlZyc0VHT3l0cFlCNHIvMWNkZGNkcDEwaFhULzNadkx5VmxOOFA1QU42dGJZMzlvV05TK3VibE12Rk5ablhjLzBrajVjbFU0bXhLMmZxWlJyM1FvPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2OTM4MDM2CWZpbGU6TUlESSBDYXB0YWluIE1BWCBDb25maWcgRWRpdG9yLmFwcC50YXIuZ3oKQXRNZSswOTNlbyt1d0FMWHlaQ0VtaEd2bThNQzlKb2p3RVhwVFBlN2RNRG9FZ3lHRUFNWENwNVl5L3JSMi91NVFYdEtnUy8remdRdzZnbjNFRjNHQXc9PQo="
+      "url": "https://github.com/MC-Music-Workshop/midi-captain-max/releases/download/v1.18.0-beta.1/MIDI-Captain-MAX-Config-Editor-v1.18.0-beta.1.app.tar.gz",
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRdkxMaEc5eHU2Q0paTDlzcWlCY2FRbkNZMXUrYlF5akNlbXp1end5eTh6ZFRIV3lCbTQ2L3BXUjhSb2tYWG9vMWs2UW53Mk5CZUVvVkZkMzVvVWRPUGdpZitoaTJFM1E4PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3MzQ4NDU5CWZpbGU6TUlESSBDYXB0YWluIE1BWCBDb25maWcgRWRpdG9yLmFwcC50YXIuZ3oKNWxOU0FILzdDS2F2MS9hRVlnVXk4YUpjbGdtdTJZRnJhY2dVcC9RQVY3TGJRL2NPaGN2OVlJdER0TUxpMjdRS2xHVS9ETUwzUWJGVHpSSlNkNFdkQXc9PQo="
     },
     "windows-x86_64-nsis": {
-      "url": "https://github.com/MC-Music-Workshop/midi-captain-max/releases/download/v1.17.3-beta.1/MIDI-Captain-MAX-Config-Editor-v1.17.3-beta.1-setup.exe",
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRdkxMaEc5eHU2Q0tCcGxZOS9pNWZWeksyanhIYjAvUENsT0puMVNHc1pXM2xEYU9WUUxTNnF2aDVpaGhpWkxaOWhObGxpYXhVU1VHeFdtc0N1WENBc0QyTWhaTmd6MVFBPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2OTM4MDQ3CWZpbGU6TUlESSBDYXB0YWluIE1BWCBDb25maWcgRWRpdG9yXzEuMTcuMy0xX3g2NC1zZXR1cC5leGUKa3d4elZ6a0REL0VYa1QwOG4xRERMYzNtYXRtU1RHL01RM29DYkVDNG1yenpBMVNYb0E5TlFiMmxOeUZ3RHB4MU51QzM0d01qS0gxTUxpWUtQY2cxQmc9PQo="
+      "url": "https://github.com/MC-Music-Workshop/midi-captain-max/releases/download/v1.18.0-beta.1/MIDI-Captain-MAX-Config-Editor-v1.18.0-beta.1-setup.exe",
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRdkxMaEc5eHU2Q0kydXlOSVNzMjZoTFJpOFQrNEdYRThpam8vUTlTMko2Z2RpMFduTEgxS2tTblFGMXZYTzVCZG0rWHdQcDlUQlFScU1rOUFPOGVnQ01FdDVReWlEL2dnPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3MzQ3MjIwCWZpbGU6TUlESSBDYXB0YWluIE1BWCBDb25maWcgRWRpdG9yXzEuMTguMC0xX3g2NC1zZXR1cC5leGUKUjc0WEdNY01Lcno5bEJ0Y054WFNmY1gyQnJ4a2pOdWN1WkFSL1YvK0s2STRuUXRWUmdxdHBLYjJsNzMxd0ZqSU5VbldPYnJSdEdwaTVrSVpYUS8zQ2c9PQo="
     },
     "windows-x86_64": {
-      "url": "https://github.com/MC-Music-Workshop/midi-captain-max/releases/download/v1.17.3-beta.1/MIDI-Captain-MAX-Config-Editor-v1.17.3-beta.1-setup.exe",
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRdkxMaEc5eHU2Q0tCcGxZOS9pNWZWeksyanhIYjAvUENsT0puMVNHc1pXM2xEYU9WUUxTNnF2aDVpaGhpWkxaOWhObGxpYXhVU1VHeFdtc0N1WENBc0QyTWhaTmd6MVFBPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2OTM4MDQ3CWZpbGU6TUlESSBDYXB0YWluIE1BWCBDb25maWcgRWRpdG9yXzEuMTcuMy0xX3g2NC1zZXR1cC5leGUKa3d4elZ6a0REL0VYa1QwOG4xRERMYzNtYXRtU1RHL01RM29DYkVDNG1yenpBMVNYb0E5TlFiMmxOeUZ3RHB4MU51QzM0d01qS0gxTUxpWUtQY2cxQmc9PQo="
+      "url": "https://github.com/MC-Music-Workshop/midi-captain-max/releases/download/v1.18.0-beta.1/MIDI-Captain-MAX-Config-Editor-v1.18.0-beta.1-setup.exe",
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRdkxMaEc5eHU2Q0kydXlOSVNzMjZoTFJpOFQrNEdYRThpam8vUTlTMko2Z2RpMFduTEgxS2tTblFGMXZYTzVCZG0rWHdQcDlUQlFScU1rOUFPOGVnQ01FdDVReWlEL2dnPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3MzQ3MjIwCWZpbGU6TUlESSBDYXB0YWluIE1BWCBDb25maWcgRWRpdG9yXzEuMTguMC0xX3g2NC1zZXR1cC5leGUKUjc0WEdNY01Lcno5bEJ0Y054WFNmY1gyQnJ4a2pOdWN1WkFSL1YvK0s2STRuUXRWUmdxdHBLYjJsNzMxd0ZqSU5VbldPYnJSdEdwaTVrSVpYUS8zQ2c9PQo="
     },
     "windows-x86_64-msi": {
-      "url": "https://github.com/MC-Music-Workshop/midi-captain-max/releases/download/v1.17.3-beta.1/MIDI-Captain-MAX-Config-Editor-v1.17.3-beta.1.msi",
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRdkxMaEc5eHU2Q0RWd2o0NjBGS0V5SEJMUGlaQzhKNElaRDVhVXB1dFlUWWFacXFxL3IrR0U0UmJRZExPOUVRblRxTEdOYUQrVktqSzZKeFMrMU5nVG0wbWdVSG9ua0EwPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2OTM4MDQ3CWZpbGU6TUlESSBDYXB0YWluIE1BWCBDb25maWcgRWRpdG9yXzEuMTcuMy0xX3g2NF9lbi1VUy5tc2kKNzZCdkR1WUR4REZiSndtOHlHQWxqWG1jZ0JOU2FGcjRXZzFHRUU4SW9BMzlUTjVOT3BRckg4V1VKVTJVb0dQOWhDOEFTSGFqUEhtOElLaEVIN2d5QVE9PQo="
+      "url": "https://github.com/MC-Music-Workshop/midi-captain-max/releases/download/v1.18.0-beta.1/MIDI-Captain-MAX-Config-Editor-v1.18.0-beta.1.msi",
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRdkxMaEc5eHU2Q0pwYTNtTGJIVThlU0pVQWRkVjQ1azRjWWN0aXAvcXAwOHVqUklDUE9IdWVBSG9GTXpDTi9FS3dIdjlzVFVUUzNzd3BsUW5uNVhPaHd4cWwyNHpnWkE0PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3MzQ3MjIwCWZpbGU6TUlESSBDYXB0YWluIE1BWCBDb25maWcgRWRpdG9yXzEuMTguMC0xX3g2NF9lbi1VUy5tc2kKUXFTajJhWHhTSDYrc3pBVzlPVmdGbytzN2kvQmhOUVh0Z1hIT3ExUHBEM2p5WU5WOC8zb3puQkEwZ1NhVDVSSzZyaFhMOWJKamZhYjY1Qzk5dG5WQUE9PQo="
     },
     "linux-x86_64-appimage": {
-      "url": "https://github.com/MC-Music-Workshop/midi-captain-max/releases/download/v1.17.3-beta.1/MIDI-Captain-MAX-Config-Editor-v1.17.3-beta.1_amd64.AppImage",
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRdkxMaEc5eHU2Q0lmZ2gxb2w0aUEwM0hwME9EdE9OZjJKUFg2VFdNUmJMUHc2dzRLQjhRb2dyTTh4WExJTE1YTmtucjJzTCt4YzJidVFZN2g0TzhHcUIzdTN4eXhhdlFzPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2OTM3OTU1CWZpbGU6TUlESSBDYXB0YWluIE1BWCBDb25maWcgRWRpdG9yXzEuMTcuMy1iZXRhLjFfYW1kNjQuQXBwSW1hZ2UKZlhTeWJxcGVlQkIyMmFFZ2YyZ3pSUkNabjdUbHFlN0J5NlJ4WGtMcWRyUEZzVEpvSTZueWRZU1ROZThBVEx6K1oxOUFESWNRRW5CM0RKU0ppVWdSQ1E9PQo="
+      "url": "https://github.com/MC-Music-Workshop/midi-captain-max/releases/download/v1.18.0-beta.1/MIDI-Captain-MAX-Config-Editor-v1.18.0-beta.1_amd64.AppImage",
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRdkxMaEc5eHU2Q0ZrZmdSUzBJSXFUdmMzemJtQmthKzJNWUxHUVNIL0FiY1dNeDRqK3BuaHJUOEMxbEpRenRGbldCRXh4YU94eDVvQnlqR3ZacG42djRYS2tSY2IydWdVPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3MzQ3MjE2CWZpbGU6TUlESSBDYXB0YWluIE1BWCBDb25maWcgRWRpdG9yXzEuMTguMC1iZXRhLjFfYW1kNjQuQXBwSW1hZ2UKRmxOUmdsMmZaT0hyVHc2ZGI0cmxkcjlRQ1JwcmhiMnhSOHg2eWxuZjJKeVpaampYWmxzTTd3alhHSGhaVFNjYTY5TWlXRWI1MjgrMHUvcDg2SDF2REE9PQo="
     },
     "linux-x86_64": {
-      "url": "https://github.com/MC-Music-Workshop/midi-captain-max/releases/download/v1.17.3-beta.1/MIDI-Captain-MAX-Config-Editor-v1.17.3-beta.1_amd64.AppImage",
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRdkxMaEc5eHU2Q0lmZ2gxb2w0aUEwM0hwME9EdE9OZjJKUFg2VFdNUmJMUHc2dzRLQjhRb2dyTTh4WExJTE1YTmtucjJzTCt4YzJidVFZN2g0TzhHcUIzdTN4eXhhdlFzPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2OTM3OTU1CWZpbGU6TUlESSBDYXB0YWluIE1BWCBDb25maWcgRWRpdG9yXzEuMTcuMy1iZXRhLjFfYW1kNjQuQXBwSW1hZ2UKZlhTeWJxcGVlQkIyMmFFZ2YyZ3pSUkNabjdUbHFlN0J5NlJ4WGtMcWRyUEZzVEpvSTZueWRZU1ROZThBVEx6K1oxOUFESWNRRW5CM0RKU0ppVWdSQ1E9PQo="
+      "url": "https://github.com/MC-Music-Workshop/midi-captain-max/releases/download/v1.18.0-beta.1/MIDI-Captain-MAX-Config-Editor-v1.18.0-beta.1_amd64.AppImage",
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRdkxMaEc5eHU2Q0ZrZmdSUzBJSXFUdmMzemJtQmthKzJNWUxHUVNIL0FiY1dNeDRqK3BuaHJUOEMxbEpRenRGbldCRXh4YU94eDVvQnlqR3ZacG42djRYS2tSY2IydWdVPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3MzQ3MjE2CWZpbGU6TUlESSBDYXB0YWluIE1BWCBDb25maWcgRWRpdG9yXzEuMTguMC1iZXRhLjFfYW1kNjQuQXBwSW1hZ2UKRmxOUmdsMmZaT0hyVHc2ZGI0cmxkcjlRQ1JwcmhiMnhSOHg2eWxuZjJKeVpaampYWmxzTTd3alhHSGhaVFNjYTY5TWlXRWI1MjgrMHUvcDg2SDF2REE9PQo="
     },
     "linux-x86_64-deb": {
-      "url": "https://github.com/MC-Music-Workshop/midi-captain-max/releases/download/v1.17.3-beta.1/MIDI-Captain-MAX-Config-Editor-v1.17.3-beta.1_amd64.deb",
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRdkxMaEc5eHU2Q0pEU1BoRGNrVTNxNzJqMHJaL1dFWXdFK21ldFo4WFBMKzh0QkVCSFZIamd6VSs3MzhLOEhnZ2RDZDBTTC9DSmJWM245SC9uOGNxN3VySDNvTzlDTndFPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2OTM3OTU1CWZpbGU6TUlESSBDYXB0YWluIE1BWCBDb25maWcgRWRpdG9yXzEuMTcuMy1iZXRhLjFfYW1kNjQuZGViCmtIbmF0UWVHTnBlRml6VEdEb0tQY0p1QXZabTE5V2wzVlFqY1lJalFQNGVIUFFPS1Z6SVVFdFBmV0VKaGxsNmxjOWhDK1hTZWYrUjMyLzZubnMwVENRPT0K"
+      "url": "https://github.com/MC-Music-Workshop/midi-captain-max/releases/download/v1.18.0-beta.1/MIDI-Captain-MAX-Config-Editor-v1.18.0-beta.1_amd64.deb",
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRdkxMaEc5eHU2Q0FUMjdJTThEcUh3ZEd2SWttMGhJZmcra1pCN2h6NWZTTjVJZzVTMWxJYnRTaWRzS1dKOFJkajdIYUpGNFBwWUxKTzg5aGkxVjFWNVlMSWFidFpwbVFnPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3MzQ3MjE2CWZpbGU6TUlESSBDYXB0YWluIE1BWCBDb25maWcgRWRpdG9yXzEuMTguMC1iZXRhLjFfYW1kNjQuZGViCi8rWVRwZThvRWpDWU14cVFFdVROL2Zkb1dyK2JEd3hiZS9PSmhTcUdtZThvdlFHMXdhTjJYRDBoRWViZmVZQ1krdHRzbHhjSWR4Um5sL2JPYm9GZ0FBPT0K"
     },
     "linux-aarch64-appimage": {
-      "url": "https://github.com/MC-Music-Workshop/midi-captain-max/releases/download/v1.17.3-beta.1/MIDI-Captain-MAX-Config-Editor-v1.17.3-beta.1_arm64.AppImage",
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRdkxMaEc5eHU2Q0g0K2M1SUNJR0paNW01dUp1Mkt5SERhcVhLZUtBcHArcG1OVm1YOVYxQVR0OFNGZS9nSklLZ1FHRUhISGhXSDQ2cFhEOFJSTWtZbUVwYklXcEIzRndBPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2OTM4MDM3CWZpbGU6TUlESSBDYXB0YWluIE1BWCBDb25maWcgRWRpdG9yXzEuMTcuMy1iZXRhLjFfYWFyY2g2NC5BcHBJbWFnZQpoRHA1Q1FXUktMRWswWGtNZzJwa0dmSUp3VndMOHpEQzJyNTJHK0o1bEV4UngrUENJOHUzcUc1NmtLOXREOFBjQ2hVOUpBanUvQlJvOEE5UmFPZTBCdz09Cg=="
+      "url": "https://github.com/MC-Music-Workshop/midi-captain-max/releases/download/v1.18.0-beta.1/MIDI-Captain-MAX-Config-Editor-v1.18.0-beta.1_arm64.AppImage",
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRdkxMaEc5eHU2Q0lvdGxVcm5nSmFFT3lWbmVrZVpJWXlsYi9IYW5aV3pzcCtiSU1VckpDQ2RRbExEVGRIM0tHb3BjYXFjVVd4SktpOGFTRi9Va24wZlR4alFVbzVNN0FZPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3MzQ3MjUwCWZpbGU6TUlESSBDYXB0YWluIE1BWCBDb25maWcgRWRpdG9yXzEuMTguMC1iZXRhLjFfYWFyY2g2NC5BcHBJbWFnZQplQU9lMUVPR3pnbFZTYXh5TUVJNGFkYU85Ylp1SllKOUpkUGUrVTN3VkJ5THEzRkgxV3dsM2NTOEVhNTdiOGhib0ZDeDlEbFppenVjd2xUQ3NnK2FBdz09Cg=="
     },
     "linux-aarch64": {
-      "url": "https://github.com/MC-Music-Workshop/midi-captain-max/releases/download/v1.17.3-beta.1/MIDI-Captain-MAX-Config-Editor-v1.17.3-beta.1_arm64.AppImage",
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRdkxMaEc5eHU2Q0g0K2M1SUNJR0paNW01dUp1Mkt5SERhcVhLZUtBcHArcG1OVm1YOVYxQVR0OFNGZS9nSklLZ1FHRUhISGhXSDQ2cFhEOFJSTWtZbUVwYklXcEIzRndBPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2OTM4MDM3CWZpbGU6TUlESSBDYXB0YWluIE1BWCBDb25maWcgRWRpdG9yXzEuMTcuMy1iZXRhLjFfYWFyY2g2NC5BcHBJbWFnZQpoRHA1Q1FXUktMRWswWGtNZzJwa0dmSUp3VndMOHpEQzJyNTJHK0o1bEV4UngrUENJOHUzcUc1NmtLOXREOFBjQ2hVOUpBanUvQlJvOEE5UmFPZTBCdz09Cg=="
+      "url": "https://github.com/MC-Music-Workshop/midi-captain-max/releases/download/v1.18.0-beta.1/MIDI-Captain-MAX-Config-Editor-v1.18.0-beta.1_arm64.AppImage",
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRdkxMaEc5eHU2Q0lvdGxVcm5nSmFFT3lWbmVrZVpJWXlsYi9IYW5aV3pzcCtiSU1VckpDQ2RRbExEVGRIM0tHb3BjYXFjVVd4SktpOGFTRi9Va24wZlR4alFVbzVNN0FZPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3MzQ3MjUwCWZpbGU6TUlESSBDYXB0YWluIE1BWCBDb25maWcgRWRpdG9yXzEuMTguMC1iZXRhLjFfYWFyY2g2NC5BcHBJbWFnZQplQU9lMUVPR3pnbFZTYXh5TUVJNGFkYU85Ylp1SllKOUpkUGUrVTN3VkJ5THEzRkgxV3dsM2NTOEVhNTdiOGhib0ZDeDlEbFppenVjd2xUQ3NnK2FBdz09Cg=="
     },
     "linux-aarch64-deb": {
-      "url": "https://github.com/MC-Music-Workshop/midi-captain-max/releases/download/v1.17.3-beta.1/MIDI-Captain-MAX-Config-Editor-v1.17.3-beta.1_arm64.deb",
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRdkxMaEc5eHU2Q0RpU0VQdXpobzY5T3dRZit4enNCeHQ3ZklkNkVkUjQ2ZjVJMDFJV1dPWVlTbzhVNGs1TVF5QTZaa3RvMVowWVhoR1htMW5leDhncHloT3hNN1VDTWc0PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2OTM4MDM3CWZpbGU6TUlESSBDYXB0YWluIE1BWCBDb25maWcgRWRpdG9yXzEuMTcuMy1iZXRhLjFfYXJtNjQuZGViCk1FRW9vNStpblJEZVBpVVhpSHdRUFlnczlKQ3hVdkY3d01LTllzeEFwUjcxNGgzTGhyUDBtWkh1cUVSU1lQeUZjdnRsM1VCd0dPNEs5bVdmc1ZNYkJ3PT0K"
+      "url": "https://github.com/MC-Music-Workshop/midi-captain-max/releases/download/v1.18.0-beta.1/MIDI-Captain-MAX-Config-Editor-v1.18.0-beta.1_arm64.deb",
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRdkxMaEc5eHU2Q0s5SVBiZmNWT1FmZVRaNVk2QXB3OFdqWVYxQWhsS0d0VU1Xb0F5NVV6cHZIQVRXQStab2lHeFRlMDEvWU92aG9uK0kzZ2ZKdEMvcUZsdktrdVJvOHdnPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3MzQ3MjUwCWZpbGU6TUlESSBDYXB0YWluIE1BWCBDb25maWcgRWRpdG9yXzEuMTguMC1iZXRhLjFfYXJtNjQuZGViCnorWUxHY0dVSVRRVVk3NElqdk9WdHNYS2hnZnhya0NlSmdmb0pTVFFjeHhrZ1c3QS9NQlk3SGdWL1JSK2pKTEJjRlZLMmpvWHpoZjVockxoUDcrakF3PT0K"
     }
   }
 }

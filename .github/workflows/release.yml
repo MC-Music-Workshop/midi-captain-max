@@ -111,10 +111,6 @@ jobs:
             echo "::error::Firmware artifact dir not found in CI artifacts"
             exit 1
           fi
-
-          # Create "latest" zip for stable download URL (used by Gumroad)
-          cp "dist/midicaptain-firmware-${VERSION}.zip" "dist/midi-captain-max-latest.zip"
-          echo "✓ Latest zip: midi-captain-max-latest.zip" >> $GITHUB_STEP_SUMMARY
           
           # Find and rename config editor DMG
           DMG_FILE=$(find ci-artifacts -name "*.dmg" | head -1)
@@ -217,6 +213,15 @@ jobs:
           (cd bundle && zip -r "../dist/MIDI-Captain-MAX-${VERSION}-complete.zip" .)
           echo "✓ Complete bundle: MIDI-Captain-MAX-${VERSION}-complete.zip" >> $GITHUB_STEP_SUMMARY
           ls -la dist/
+
+      # Runs after the bundle so the copies stay out of the complete zip.
+      - name: Add stable-name copies for /releases/latest/download/ links (Gumroad, KVR)
+        run: |
+          cp "dist/midicaptain-firmware-${VERSION}.zip" dist/midi-captain-max-latest.zip
+          for f in dist/MIDI-Captain-MAX-Config-Editor-"${VERSION}"{.dmg,.msi,-setup.exe,_*.AppImage,_*.deb}; do
+            [ -f "$f" ] && cp "$f" "${f/-${VERSION}/-latest}"
+          done
+          ls dist/*-latest* | tee -a $GITHUB_STEP_SUMMARY
 
       - name: Generate Release Note Header
         id: header

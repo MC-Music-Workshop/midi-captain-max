@@ -309,7 +309,7 @@ jobs:
 
   build-config-editor-macos:
     name: Build Config Editor (macOS)
-    runs-on: macos-latest
+    runs-on: blacksmith-6vcpu-macos-26
     # The app is notarized during the build and the DMG again after it.
     timeout-minutes: 45
     needs: [lint, build-zip]

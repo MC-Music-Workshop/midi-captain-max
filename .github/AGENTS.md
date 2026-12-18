@@ -119,8 +119,7 @@ GitHub's "Rebase and merge" UI option **rewrites commit SHAs** even when a fast-
 ## Artifact Flow
 
 - **CI uploads**: `actions/upload-artifact@v7`
-- **Release downloads**: `actions/download-artifact@v7`
-- These are different actions — don't confuse them (easy mistake)
+- **Release downloads**: `actions/download-artifact@v8`
 - Release workflow patches `/VERSION.txt` inside the firmware zip with the clean tag
 
 ---

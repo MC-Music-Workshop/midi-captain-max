@@ -10,7 +10,7 @@ runs:
   using: composite
   steps:
     - name: Download firmware into Tauri resources
-      uses: actions/download-artifact@v7
+      uses: actions/download-artifact@v8.0.2
       with:
         # build-zip uploaded with `archive: false`, so the artifact name is the
         # literal filename (`upload-artifact/action.yml#52`):

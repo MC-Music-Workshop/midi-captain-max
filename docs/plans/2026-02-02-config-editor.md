@@ -2616,7 +2616,7 @@ Add job for building the config editor:
 
 ```yaml
 build-config-editor:
-  runs-on: macos-latest
+  runs-on: macos-latest # outdated, use blacksmith-6vcpu-macos-26 for mac os
   steps:
     - uses: actions/checkout@v4
     

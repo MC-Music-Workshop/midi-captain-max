@@ -105,6 +105,14 @@ def _midi_modules():
         m = types.ModuleType("adafruit_midi." + sub)
         setattr(m, cls.__name__, cls)
         mods["adafruit_midi." + sub] = m
+    # Thru-only types: code.py imports them just to register them.
+    for sub, name in (("pitch_bend", "PitchBend"), ("channel_pressure", "ChannelPressure"),
+                      ("polyphonic_key_pressure", "PolyphonicKeyPressure"),
+                      ("timing_clock", "TimingClock"), ("start", "Start"), ("stop", "Stop"),
+                      ("midi_continue", "Continue"), ("mtc_quarter_frame", "MtcQuarterFrame")):
+        m = types.ModuleType("adafruit_midi." + sub)
+        setattr(m, name, type(name, (_Msg,), {}))
+        mods["adafruit_midi." + sub] = m
     return mods
 
 
@@ -151,11 +159,14 @@ class Pedal:
         return out
 
     def loop(self):
-        """One main-loop pass of the button work (switches, deferred repaints, flash timers)."""
+        """One main-loop pass of the button work (switches, deferred repaints, flash timers, LED animations, segment display)."""
         with contextlib.redirect_stdout(self._serial):
             self.ns["handle_switches"]()
             self.ns["flush_cc_step_updates"]()
             self.ns["update_pc_flash_timers"]()
+            self.ns["update_led_animations"]()
+            if self.ns["HAS_SEG_DISPLAY"]:
+                self.ns["service_seg_display"]()
 
     def set(self, switch, pressed):
         self.ns["switches"][switch].io.value = not pressed

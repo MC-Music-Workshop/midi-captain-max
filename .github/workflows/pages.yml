@@ -35,7 +35,7 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url || steps.deployment-retry.outputs.page_url }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
       # Refresh the Kanban snapshot; if the token can't read the org project,
       # the committed site/board.json stays as a (stale but valid) fallback.
       - name: Refresh board snapshot
@@ -49,7 +49,7 @@ jobs:
         run: tools/sync-site-firmware.sh
       # Build the user docs (VitePress) and assemble the final publish dir:
       # hand-built landing page at /, generated docs under /docs/.
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@v6.5.0
         with:
           cache: npm
           cache-dependency-path: docs-site/package-lock.json
@@ -64,19 +64,19 @@ jobs:
           cp -r site _publish
           mkdir -p _publish/docs
           cp -r docs-site/dist/. _publish/docs/
-      - uses: actions/configure-pages@v6
-      - uses: actions/upload-pages-artifact@v5
+      - uses: actions/configure-pages@v6.0.0
+      - uses: actions/upload-pages-artifact@v5.0.1
         with:
           path: _publish/
       # deploy-pages intermittently fails with a transient "Deployment failed,
       # try again later" from the Pages backend; a single retry after a pause
       # has recovered it every time.
       - id: deployment
-        uses: actions/deploy-pages@v5
+        uses: actions/deploy-pages@v5.0.1
         continue-on-error: true
       - name: Pause before retry
         if: steps.deployment.outcome == 'failure'
         run: sleep 30
       - id: deployment-retry
         if: steps.deployment.outcome == 'failure'
-        uses: actions/deploy-pages@v5
+        uses: actions/deploy-pages@v5.0.1

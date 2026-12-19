@@ -4,7 +4,8 @@
 //! The feeds are written by `.github/workflows/homebrew.yml` from the same
 //! release, and under the same rules, as the Homebrew casks: `stable.json`
 //! follows stable releases, `beta.json` betas, rcs and stables, `alpha.json`
-//! every release. A build follows the feed of the channel it was released on.
+//! every release. The editor's "Beta updates" setting picks between stable and
+//! beta; an alpha build with it on follows the alpha feed.
 
 use semver::Version;
 use serde::Serialize;
@@ -30,10 +31,10 @@ fn release_version(package_version: &Version) -> Version {
         .unwrap_or_else(|| package_version.clone())
 }
 
-/// Alphas follow the alpha feed, other prereleases (beta, rc) the beta feed,
-/// stable releases the stable feed.
-fn feed_url(version: &Version) -> &'static str {
-    if version.pre.is_empty() {
+/// With beta updates off, the stable feed. With them on, the alpha feed for an
+/// alpha build, else the beta feed.
+fn feed_url(version: &Version, beta: bool) -> &'static str {
+    if !beta {
         STABLE_FEED
     } else if version.pre.as_str().starts_with("alpha") {
         ALPHA_FEED
@@ -46,14 +47,14 @@ fn updater_error(e: impl std::fmt::Display) -> ConfigError {
     ConfigError::msg(e.to_string())
 }
 
-async fn find_update(app: &AppHandle) -> Result<Option<Update>, ConfigError> {
+async fn find_update(app: &AppHandle, beta: bool) -> Result<Option<Update>, ConfigError> {
     if cfg!(debug_assertions) {
         return Err(ConfigError::msg(
             "Updates are turned off in development builds.",
         ));
     }
     let current = release_version(&app.package_info().version);
-    let feed = feed_url(&current).parse().map_err(updater_error)?;
+    let feed = feed_url(&current, beta).parse().map_err(updater_error)?;
     app.updater_builder()
         .endpoints(vec![feed])
         .map_err(updater_error)?
@@ -75,10 +76,11 @@ pub struct UpdateInfo {
     pub version: String,
 }
 
-/// Tauri command: is a newer release available on this build's channel?
+/// Tauri command: is a newer release available? `beta` is the editor's
+/// "Beta updates" setting.
 #[command]
-pub async fn check_for_update(app: AppHandle) -> Result<Option<UpdateInfo>, ConfigError> {
-    let update = find_update(&app).await?;
+pub async fn check_for_update(app: AppHandle, beta: bool) -> Result<Option<UpdateInfo>, ConfigError> {
+    let update = find_update(&app, beta).await?;
     Ok(update.map(|u| UpdateInfo {
         current: release_version(&app.package_info().version).to_string(),
         version: u.version,
@@ -97,9 +99,10 @@ pub enum UpdateProgress {
 #[command]
 pub async fn install_update(
     app: AppHandle,
+    beta: bool,
     on_progress: Channel<UpdateProgress>,
 ) -> Result<(), ConfigError> {
-    let update = find_update(&app)
+    let update = find_update(&app, beta)
         .await?
         .ok_or_else(|| ConfigError::msg("No update is available."))?;
     let mut downloaded = 0u64;
@@ -158,14 +161,19 @@ mod tests {
     }
 
     #[test]
-    fn stable_builds_follow_the_stable_feed() {
-        assert_eq!(feed_url(&v("1.15.0")), STABLE_FEED);
+    fn beta_updates_off_follows_the_stable_feed() {
+        assert_eq!(feed_url(&v("1.15.0"), false), STABLE_FEED);
+        assert_eq!(feed_url(&v("1.15.0-beta.3"), false), STABLE_FEED);
+        assert_eq!(feed_url(&v("1.16.0-alpha.1"), false), STABLE_FEED);
     }
 
     #[test]
-    fn prerelease_builds_follow_the_beta_feed() {
-        assert_eq!(feed_url(&v("1.15.0-beta.3")), BETA_FEED);
-        assert_eq!(feed_url(&v("1.15.0-rc.1")), BETA_FEED);
+    fn beta_updates_on_follows_the_beta_feed() {
+        // A stable build stays on the beta feed: a beta that updated to a
+        // stable release keeps getting betas.
+        assert_eq!(feed_url(&v("1.15.0"), true), BETA_FEED);
+        assert_eq!(feed_url(&v("1.15.0-beta.3"), true), BETA_FEED);
+        assert_eq!(feed_url(&v("1.15.0-rc.1"), true), BETA_FEED);
     }
 
     #[test]
@@ -184,8 +192,8 @@ mod tests {
     }
 
     #[test]
-    fn alpha_builds_follow_the_alpha_feed() {
-        assert_eq!(feed_url(&v("1.16.0-alpha.1")), ALPHA_FEED);
+    fn alpha_builds_with_beta_updates_follow_the_alpha_feed() {
+        assert_eq!(feed_url(&v("1.16.0-alpha.1"), true), ALPHA_FEED);
     }
 
     #[test]

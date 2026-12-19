@@ -25,7 +25,7 @@ The config editor is a desktop app built with **SvelteKit 5 + Tauri 2 (Rust back
 | `src/lib/components/ConfigForm.svelte` | Toolbar (Undo/Redo/View JSON/Save), keyboard shortcuts |
 | `src/lib/components/ButtonRow.svelte` | Per-button fields; uses `onUpdate` callback prop |
 | `src/lib/components/ButtonsSection.svelte` | Iterates buttons, wires `handleButtonUpdate → updateField` |
-| `src/lib/components/DisplaySection.svelte` | Display text size settings |
+| `src/lib/components/DisplaySection.svelte` | Display settings: text sizes and button label off-state (`label_off_mode`) |
 | `src-tauri/src/config.rs` | Rust config structs + validation; must mirror `config.schema.json` |
 | `src-tauri/src/commands.rs` | Tauri commands: read/write/validate config, restart device, path security |
 | `src-tauri/src/device.rs` | USB device detection and watcher: polls mounted volumes every 2 s on every platform; `device-disconnected` carries the volume path |
@@ -159,6 +159,10 @@ Mutations on the nested structure (add/remove entry, add/remove message, change 
 
 `normalizeButton` strips legacy per-type fields when `mode === 'keytimes'` so save output stays clean even if the button was toggled through other modes before settling on keytimes. For non-keytimes modes, it strips the `short`/`long`/`long_press_threshold_ms` fields.
 
+## Per-LED styles (`led_on` / `led_off` / keytimes entry `led`)
+
+`LedStyleEditor.svelte` edits one `LedStyle`: a 3-LED preview (same frames as `firmware/dev/core/led_style.py`), a **Custom colors** checkbox (ticking seeds all three LEDs from the state's color; unticked = no `pixels`, the state's color fills all three), three per-LED selects including `off`, **Animation** (Solid/Flash/Spin) and **Speed (ms)** (only for Flash/Spin). Every write goes through `normalizeLedStyle()` (`formStore.ts`): `solid` and a solid style's `speed_ms` drop, an all-default style becomes `undefined`. `ButtonRow` mounts **LED when on** / **LED when off** below the LED controls unless `hasLed` is false (encoder push) or `ledStylesIgnored(button)` (`validation.ts`: keytimes buttons and CC+/CC- Slots buttons, where the firmware ignores them). `KeytimesEditor` mounts one (**LEDs**) per cycle entry when `hasLed`. `normalizeButton` strips `led_on`/`led_off` where `ledStylesIgnored`, and validation skips them there too (stale form state must not block save). Error keys: `<button>.led_on.pixels|animation|speed_ms`, `<button>.short[i].led.…`.
+
 ## Extra messages on non-keytimes buttons (`messages_on` / `messages_off`)
 
 Same `KeytimesMessage` items as a keytimes slot, rendered by `ButtonRow` with the same `MessageList` component and edited with the same list-path helpers. Labels follow the mode ("on press / on release", "when turned on / off", "when selected / deselected"). The off list only appears when `buttonTurnsOff(button)` (`validation.ts`): toggle, momentary except HID, or CC select with re-press **Deselect**. That rule mirrors where `handle_switches` in `firmware/dev/code.py` sends `messages_off`; change both together. `normalizeButton` drops `messages_off` when the button never turns off and both lists on keytimes buttons. CC+/CC- there must carry their own CC (`sharedCcStep={false}`): picking the type seeds `cc: 20` through `setMessageType`'s `fields` argument, and a missing CC is a `…messages_on[i].cc` error.
@@ -177,7 +181,7 @@ The config editor is held to **0 svelte-check warnings**. When adding form contr
 
 `restart_device` sends Ctrl-C (`0x03`) + Ctrl-D (`0x04`) over serial to trigger a CircuitPython soft reload. The USB drive stays mounted — no eject or power cycle needed. A soft reload doesn't run `boot.py`, so a changed USB Drive Name applies at the next power-on that shows the drive. Until then the config's name and the volume's differ, which is why `validate_device_path` doesn't compare them.
 
-- **Port discovery**: Filters by Adafruit VID (`0x239A`). Requires exactly one Adafruit device connected.
+- **Port discovery** (`find_device_serial_port`): Filters by Adafruit VID (`0x239A`), then matches the port's USB serial number to the chip ID on the `UID:` line of the device's `boot_out.txt`. That's how several connected pedals are told apart. `boot.py` prints the line because CircuitPython 7.x doesn't write it, and `boot.py` output lands in `boot_out.txt`. A port reporting a different serial number is never picked. With no `UID:` line (older firmware, or not power-cycled since the update: `boot.py` runs only on a hard reset), it falls back to "exactly one Adafruit device or refuse".
 - **macOS cu.*/tty.* deduplication**: Each USB serial device appears as both `/dev/cu.*` and `/dev/tty.*`. Code deduplicates by preferring `cu.*` (doesn't block waiting for carrier detect).
 - **Timing**: 500ms delay between Ctrl-C and Ctrl-D. Verified on macOS; VM USB passthrough adds unreliable latency.
 - **Serial port busy**: If another program has the port open, the open will fail. Frontend shows manual restart instructions as fallback.

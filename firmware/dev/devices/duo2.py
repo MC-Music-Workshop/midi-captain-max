@@ -21,6 +21,10 @@ import board
 # NeoPixels
 LED_PIN = board.GP7
 LED_COUNT = 6  # 2 switches * 3 LEDs each
+# Each switch's three pixels are chained counter-clockwise, the opposite of the
+# STD10/NANO4. Listed clockwise here, so LED styles (custom colors, Spin) turn
+# the same way on every pedal. Seen on the bench camera and by eye.
+LED_RING = (0, 2, 1)
 
 # Footswitches - GPIO pins in index order
 # Note: No encoder on DUO2, so no index 0

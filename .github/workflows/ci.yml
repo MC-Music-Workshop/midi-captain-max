@@ -25,7 +25,7 @@ jobs:
       version: ${{ steps.version.outputs.VERSION }}
       semver: ${{ steps.version.outputs.SEMVER }}
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v6.1.0
         with:
           fetch-depth: 0  # Need full history for git describe
 
@@ -48,7 +48,7 @@ jobs:
           echo "Building version: \`$VERSION\` (semver: \`$SEMVER\`)" >> $GITHUB_STEP_SUMMARY
 
       - name: Set up Python
-        uses: actions/setup-python@v6
+        uses: actions/setup-python@v6.3.0
         with:
           python-version: "3.11"
           cache: pip
@@ -101,7 +101,7 @@ jobs:
           python -m pytest tests/ -v --tb=short
 
       - name: Setup Node.js
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@v6.5.0
         with:
           cache: npm
           cache-dependency-path: config-editor/package-lock.json
@@ -126,7 +126,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v6.1.0
 
       - name: Install system dependencies
         run: |
@@ -137,7 +137,7 @@ jobs:
         uses: dtolnay/rust-toolchain@stable
 
       - name: Cache Rust dependencies
-        uses: Swatinem/rust-cache@v2
+        uses: Swatinem/rust-cache@v2.9.3
         with:
           workspaces: config-editor/src-tauri
 
@@ -158,10 +158,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v6.1.0
 
       - name: Setup Node.js
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@v6.5.0
         with:
           cache: npm
           cache-dependency-path: e2e/package-lock.json
@@ -185,7 +185,7 @@ jobs:
 
       - name: Upload Playwright report on failure
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: playwright-report
           path: e2e/playwright-report/
@@ -197,7 +197,7 @@ jobs:
     timeout-minutes: 10
     needs: lint
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v6.1.0
 
       - name: Download mpy-cross for CircuitPython 7.x
         run: |
@@ -296,7 +296,7 @@ jobs:
           echo "Created: \`dist/midicaptain-firmware-${VERSION}.zip\`" >> $GITHUB_STEP_SUMMARY
 
       - name: Upload zip artifact
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@v7.0.2
         with:
           # `archive: false` skips GitHub's outer zip wrapper — our payload is
           # already a zip. The `name:` input is ignored in this mode; the
@@ -309,22 +309,22 @@ jobs:
 
   build-config-editor-macos:
     name: Build Config Editor (macOS)
-    runs-on: macos-latest
+    runs-on: blacksmith-6vcpu-macos-26
     # The app is notarized during the build and the DMG again after it.
     timeout-minutes: 45
     needs: [lint, build-zip]
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v6.1.0
 
       - name: Stage firmware for Config Editor
-        uses: ./.github/actions/stage-firmware-for-editor
+        uses: $/.github/actions/stage-firmware-for-editor
         with:
           version: ${{ needs.lint.outputs.version }}
 
       - name: Setup Node.js
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@v6.5.0
         with:
           cache: npm
           cache-dependency-path: config-editor/package-lock.json
@@ -335,7 +335,7 @@ jobs:
           targets: aarch64-apple-darwin,x86_64-apple-darwin
 
       - name: Cache Rust dependencies
-        uses: Swatinem/rust-cache@v2
+        uses: Swatinem/rust-cache@v2.9.3
         with:
           workspaces: config-editor/src-tauri
 
@@ -377,7 +377,7 @@ jobs:
           npm install
 
       - name: Patch version in config editor
-        uses: ./.github/actions/patch-config-editor-version
+        uses: $/.github/actions/patch-config-editor-version
         with:
           semver: ${{ needs.lint.outputs.semver }}
 
@@ -454,21 +454,21 @@ jobs:
           echo "✓ DMG notarized and stapled" >> $GITHUB_STEP_SUMMARY
 
       - name: Upload DMG artifact
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: config-editor-dmg
           path: config-editor/src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg
           retention-days: 90
 
       - name: Upload app bundle artifact
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: config-editor-app
           path: config-editor/src-tauri/target/universal-apple-darwin/release/bundle/macos/*.app
           retention-days: 90
 
       - name: Upload update archive artifact
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: config-editor-updater-macos
           path: |
@@ -485,15 +485,15 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v6.1.0
 
       - name: Stage firmware for Config Editor
-        uses: ./.github/actions/stage-firmware-for-editor
+        uses: $/.github/actions/stage-firmware-for-editor
         with:
           version: ${{ needs.lint.outputs.version }}
 
       - name: Setup Node.js
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@v6.5.0
         with:
           cache: npm
           cache-dependency-path: config-editor/package-lock.json
@@ -502,7 +502,7 @@ jobs:
         uses: dtolnay/rust-toolchain@stable
 
       - name: Cache Rust dependencies
-        uses: Swatinem/rust-cache@v2
+        uses: Swatinem/rust-cache@v2.9.3
         with:
           workspaces: config-editor/src-tauri
 
@@ -531,7 +531,7 @@ jobs:
           echo "WiX version: $SEMVER → $WIX_SEMVER" >> $GITHUB_STEP_SUMMARY
 
       - name: Patch version in config editor
-        uses: ./.github/actions/patch-config-editor-version
+        uses: $/.github/actions/patch-config-editor-version
         with:
           semver: ${{ steps.wix-version.outputs.SEMVER }}
 
@@ -552,7 +552,7 @@ jobs:
           ls -R src-tauri/target/release/bundle/
 
       - name: Upload MSI artifact
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: config-editor-msi
           path: |
@@ -561,7 +561,7 @@ jobs:
           retention-days: 90
 
       - name: Upload NSIS artifact
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: config-editor-nsis
           path: |
@@ -604,15 +604,15 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v6.1.0
 
       - name: Stage firmware for Config Editor
-        uses: ./.github/actions/stage-firmware-for-editor
+        uses: $/.github/actions/stage-firmware-for-editor
         with:
           version: ${{ needs.lint.outputs.version }}
 
       - name: Setup Node.js
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@v6.5.0
         with:
           cache: npm
           cache-dependency-path: config-editor/package-lock.json
@@ -621,7 +621,7 @@ jobs:
         uses: dtolnay/rust-toolchain@stable
 
       - name: Cache Rust dependencies
-        uses: Swatinem/rust-cache@v2
+        uses: Swatinem/rust-cache@v2.9.3
         with:
           workspaces: config-editor/src-tauri
 
@@ -654,7 +654,7 @@ jobs:
           npm install
 
       - name: Patch version in config editor
-        uses: ./.github/actions/patch-config-editor-version
+        uses: $/.github/actions/patch-config-editor-version
         with:
           semver: ${{ needs.lint.outputs.semver }}
 
@@ -724,7 +724,7 @@ jobs:
           rm -f verify.log
 
       - name: Upload AppImage artifact
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: config-editor-appimage-${{ matrix.arch }}
           path: |
@@ -734,7 +734,7 @@ jobs:
           retention-days: 90
 
       - name: Upload deb artifact
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: config-editor-deb-${{ matrix.arch }}
           path: |

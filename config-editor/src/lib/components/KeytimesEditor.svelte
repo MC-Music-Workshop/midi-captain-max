@@ -1,6 +1,7 @@
 <script lang="ts">
   import MessageList from './MessageList.svelte';
-  import type { ButtonLike, KeytimesEntry, CycleEntryColor } from '$lib/types';
+  import LedStyleEditor from './LedStyleEditor.svelte';
+  import type { ButtonLike, KeytimesEntry, CycleEntryColor, LedStyle } from '$lib/types';
   import { BUTTON_COLORS } from '$lib/types';
   import {
     addKeytimesEntry,
@@ -29,6 +30,21 @@
   // Per-entry color picker: shows current value, swatch, and clear-to-inherit option.
   function setEntryColor(cycle: 'short' | 'long', entryIndex: number, color: CycleEntryColor | undefined) {
     updateField(`${buttonPath}.${cycle}[${entryIndex}].color`, color);
+  }
+
+  // DOM id prefix, same scheme as ButtonRow: "buttons[3]" → "btn-3".
+  let idPrefix = $derived(buttonPath.replace(/^buttons\[(\d+)\]$/, 'btn-$1').replace(/\W+/g, '-'));
+
+  function setEntryLed(cycle: 'short' | 'long', entryIndex: number, style: LedStyle | undefined) {
+    updateField(`${buttonPath}.${cycle}[${entryIndex}].led`, style);
+  }
+
+  // What the entry's three LEDs show without custom colors: its color, else the
+  // button's. A hold entry's 'off' sets no color, so the pedal shows the button's
+  // (core/colors.py); a tap entry's 'off' has no LEDs box.
+  function entryFallback(entry: KeytimesEntry): CycleEntryColor[] {
+    const c = (entry.color && entry.color !== 'off' ? entry.color : button.color ?? 'white') as CycleEntryColor;
+    return [c, c, c];
   }
 
   function setEntryDim(cycle: 'short' | 'long', entryIndex: number, dim: boolean) {
@@ -202,6 +218,23 @@
             </button>
           </div>
 
+          <!-- A tap entry with Color 'off' always keeps the LEDs dark, so its LEDs box would do nothing. -->
+          {#if hasLed && !(cycle === 'short' && entry.color === 'off')}
+            <div class="kt-entry-led">
+              <LedStyleEditor
+                idPrefix={`${idPrefix}-${cycle}-${ei}-led`}
+                legend="LEDs"
+                style={entry.led}
+                fallbackPixels={entryFallback(entry)}
+                fallbackDim={entry.dim ?? false}
+                pixelsDim={entry.dim ?? false}
+                errorPath={`${buttonPath}.${cycle}[${ei}].led`}
+                title="Per-LED colors and animation while this entry owns the LED. Dim applies to custom colors too."
+                onchange={(s) => setEntryLed(cycle as 'short' | 'long', ei, s)}
+              />
+            </div>
+          {/if}
+
           {#each ['down', 'up'] as slot (slot)}
             <MessageList
               {buttonPath}
@@ -305,6 +338,10 @@
     flex-wrap: wrap;
     align-items: center;
     gap: 0.5rem;
+    margin-bottom: 0.5rem;
+  }
+
+  .kt-entry-led {
     margin-bottom: 0.5rem;
   }
 

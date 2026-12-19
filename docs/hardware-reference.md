@@ -84,7 +84,7 @@ All MIDI Captain variants use:
 - **Pin:** GP7
 - **Count:** 30 (3 LEDs per switch × 10 switches)
 - **Chain Order:** LEDs 0-4 = top row, LEDs 5-9 = bottom row
-- **Per-Switch:** 3 consecutive pixels (e.g., switch 1 = pixels 0-2)
+- **Per-Switch:** 3 consecutive pixels (e.g., switch 1 = pixels 0-2), clockwise around the ring (bench camera, all 10 switches)
 
 ### Rotary Encoder
 
@@ -287,7 +287,7 @@ Flipping a DIP switch changes its pin from LOW → HIGH.
 - **Pin:** GP7 (same as all other devices)
 - **Count:** 6 (3 LEDs per switch × 2 switches)
 - **Chain Order:** KEY0 (bottom) → KEY1 (top)
-- **Per-Switch:** 3 consecutive pixels; KEY0 segments: top → left → right; KEY1 segments: bottom → right → left
+- **Per-Switch:** 3 consecutive pixels; KEY0 segments: top → left → right; KEY1 segments: bottom → right → left. Both run counter-clockwise, the opposite of the STD10/NANO4, so `devices/duo2.py` sets `LED_RING = (0, 2, 1)` to keep LED styles (custom colors, Spin) clockwise
 
 ### Display (Segmented LCD via UART)
 
@@ -387,6 +387,7 @@ Flipping a DIP switch changes its pin from LOW → HIGH.
 - **Pin:** GP7 (same as all other devices)
 - **Count:** 3 (3 LEDs for the single switch)
 - **Chain Order:** LEDs 0-2 map to KEY0
+- **Per-Switch:** same architecture as the DUO2, so taken to be chained counter-clockwise like it (not yet seen on hardware); `devices/one1.py` sets `LED_RING = (0, 2, 1)`
 
 ### Display (Segmented LCD via UART)
 

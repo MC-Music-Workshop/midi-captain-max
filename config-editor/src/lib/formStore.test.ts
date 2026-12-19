@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { get } from 'svelte/store';
-import { formState, loadConfig, normalizeConfig, setActivePage, isDirty, canUndo, undo, currentPage, addPage, duplicatePage, deletePage, movePage, updatePageField, PAGE_CAP, addPageFromTemplate, markSaved, updateField, addMessage, removeMessage, setMessageType, addKeytimesEntry, removeKeytimesEntry, syncButtonStates, selectGroupNames } from './formStore';
+import { formState, loadConfig, normalizeConfig, setActivePage, isDirty, canUndo, undo, currentPage, addPage, duplicatePage, deletePage, movePage, updatePageField, PAGE_CAP, addPageFromTemplate, markSaved, updateField, addMessage, removeMessage, setMessageType, addKeytimesEntry, removeKeytimesEntry, syncButtonStates, selectGroupNames, normalizeLedStyle, updateExpressionField, DEFAULT_EXPRESSION } from './formStore';
 import type { MidiCaptainConfig, DeviceType, Page } from './types';
 
 // Minimal valid config: one1 = 1 button per page, so validation stays green.
@@ -84,6 +84,28 @@ describe('addPage', () => {
     addPage();
     undo();
     expect(get(formState).config.pages).toHaveLength(1);
+  });
+});
+
+describe('updateExpressionField', () => {
+  it('writes the block, off by default, on the first edit of a page without one (#160)', () => {
+    loadConfig(makeConfig(2, 'std10'));
+    updateExpressionField('exp2', 'enabled', true);
+    const pages = get(formState).config.pages;
+    expect(pages[0].expression).toEqual({ ...DEFAULT_EXPRESSION, exp2: { ...DEFAULT_EXPRESSION.exp2, enabled: true } });
+    expect(DEFAULT_EXPRESSION.exp1.enabled).toBe(false);
+    expect(DEFAULT_EXPRESSION.exp2.enabled).toBe(false);
+    expect(pages[1].expression).toBeUndefined();
+  });
+
+  it('edits one field of an existing block', () => {
+    const cfg = makeConfig(1, 'std10');
+    cfg.pages[0].expression = structuredClone(DEFAULT_EXPRESSION);
+    loadConfig(cfg);
+    updateExpressionField('exp1', 'cc', 7);
+    const exp = get(formState).config.pages[0].expression!;
+    expect(exp.exp1.cc).toBe(7);
+    expect(exp.exp2).toEqual(DEFAULT_EXPRESSION.exp2);
   });
 });
 
@@ -487,5 +509,69 @@ describe('encoder push uses the button helpers', () => {
     loadConfig(withPush({ enabled: false, cc: 14 }));
     const out = normalizeConfig(get(formState).config).pages[0].encoder!.push!;
     expect(out).toEqual({ enabled: false, label: 'PUSH', cc: 14 });
+  });
+});
+
+describe('per-LED style normalization (led_on / led_off / entry led)', () => {
+  function withButton(btn: Record<string, unknown>): MidiCaptainConfig {
+    return {
+      device: 'one1', active_page: 0,
+      pages: [{ buttons: [{ label: 'X', color: 'green', ...btn } as never] }],
+    };
+  }
+  const normalized = () => normalizeConfig(get(formState).config).pages[0].buttons[0];
+
+  it('normalizeLedStyle drops solid, solid speed, and all-default styles', () => {
+    expect(normalizeLedStyle(undefined)).toBeUndefined();
+    expect(normalizeLedStyle({})).toBeUndefined();
+    expect(normalizeLedStyle({ animation: 'solid', speed_ms: 300 })).toBeUndefined();
+    expect(normalizeLedStyle({ pixels: ['red', 'off', 'blue'], animation: 'solid', speed_ms: 300 }))
+      .toEqual({ pixels: ['red', 'off', 'blue'] });
+    expect(normalizeLedStyle({ animation: 'spin', speed_ms: 300 })).toEqual({ animation: 'spin', speed_ms: 300 });
+    expect(normalizeLedStyle({ animation: 'spin_ccw', speed_ms: 300 })).toEqual({ animation: 'spin_ccw', speed_ms: 300 });
+    expect(normalizeLedStyle({ animation: 'flash' })).toEqual({ animation: 'flash' });
+  });
+
+  it('keeps led_on/led_off on a plain button, cleaned', () => {
+    loadConfig(withButton({
+      cc: 20,
+      led_on: { pixels: ['red', 'white', 'green'], animation: 'solid', speed_ms: 100 },
+      led_off: { animation: 'flash', speed_ms: 400 },
+    }));
+    const out = normalized();
+    expect(out.led_on).toEqual({ pixels: ['red', 'white', 'green'] });
+    expect(out.led_off).toEqual({ animation: 'flash', speed_ms: 400 });
+  });
+
+  it('drops empty styles', () => {
+    loadConfig(withButton({ cc: 20, led_on: {}, led_off: { animation: 'solid' } }));
+    const out = normalized();
+    expect('led_on' in out).toBe(false);
+    expect('led_off' in out).toBe(false);
+  });
+
+  it('strips led_on/led_off on keytimes buttons and keeps a cleaned entry led', () => {
+    loadConfig(withButton({
+      mode: 'keytimes', led_on: { animation: 'flash' }, led_off: { animation: 'spin' },
+      short: [{ color: 'red', led: { animation: 'spin', speed_ms: 120 } }, { led: { animation: 'solid', speed_ms: 9 } }],
+      long: [{ led: { pixels: ['red', 'red', 'off'], animation: 'solid' } }],
+    }));
+    const out = normalized();
+    expect(out.led_on).toBeUndefined();
+    expect(out.led_off).toBeUndefined();
+    expect(out.short?.[0].led).toEqual({ animation: 'spin', speed_ms: 120 });
+    expect(out.short?.[1] && 'led' in out.short[1]).toBe(false);
+    expect(out.long?.[0].led).toEqual({ pixels: ['red', 'red', 'off'] });
+  });
+
+  it('strips led_on/led_off on CC+/CC- slot buttons but keeps them in step mode', () => {
+    loadConfig(withButton({ type: 'cc_inc', cc: 20, cc_slots: 4, led_on: { animation: 'flash' }, led_off: { animation: 'spin' } }));
+    let out = normalized();
+    expect(out.led_on).toBeUndefined();
+    expect(out.led_off).toBeUndefined();
+
+    loadConfig(withButton({ type: 'cc_dec', cc: 20, led_on: { animation: 'flash' } }));
+    out = normalized();
+    expect(out.led_on).toEqual({ animation: 'flash' });
   });
 });

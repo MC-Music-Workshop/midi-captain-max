@@ -1,0 +1,236 @@
+# Wokwi scenario: LED styles (per-LED colors, flash, spin) on every button type.
+# Run: ./emulator/run-scenario.sh emulator/scenarios/led-styles
+# LEDs print nothing, so the checks are: every press still sends its MIDI, and no
+# Traceback while animations start, run, stop, and get cleared by a page switch.
+# Animation speeds are fast (50-100 ms) so each short delay steps several frames.
+# Parts: btn1 = footswitch 1 (GP1), btn5-btn9 = footswitches 5-9 (GP20, GP9, GP10,
+# GP11, GP18), btn10 = footswitch 10 (GP19, page_inc on both pages of config.json).
+name: 'LED styles run on every button type'
+version: 1
+steps:
+  - wait-serial: '=== MIDI CAPTAIN MAX ==='
+  - wait-serial: 'Running...'
+  # Page 0. ARM (5) flashes while off from boot: an idle animation runs under every step here.
+  # RWG: three fixed colors, no animation.
+  - set-control:
+      part-id: btn1
+      control: pressed
+      value: 1
+  - wait-serial: '[MIDI TX] Ch1 CC20=127 (switch 1, toggle)'
+  - delay: 100ms
+  - set-control:
+      part-id: btn1
+      control: pressed
+      value: 0
+  - delay: 100ms
+  # ARM on stops its off-state flash; off starts it again.
+  - set-control:
+      part-id: btn5
+      control: pressed
+      value: 1
+  - wait-serial: '[MIDI TX] Ch1 CC24=127 (switch 5, toggle)'
+  - delay: 100ms
+  - set-control:
+      part-id: btn5
+      control: pressed
+      value: 0
+  - delay: 100ms
+  - set-control:
+      part-id: btn5
+      control: pressed
+      value: 1
+  - wait-serial: '[MIDI TX] Ch1 CC24=0 (switch 5, toggle)'
+  - delay: 100ms
+  - set-control:
+      part-id: btn5
+      control: pressed
+      value: 0
+  - delay: 100ms
+  # REC: flash while on. Left on, so it is still flashing at the page switch.
+  - set-control:
+      part-id: btn6
+      control: pressed
+      value: 1
+  - wait-serial: '[MIDI TX] Ch1 CC25=127 (switch 6, toggle)'
+  - delay: 300ms
+  - set-control:
+      part-id: btn6
+      control: pressed
+      value: 0
+  - delay: 100ms
+  # SPIN: momentary, spins while held.
+  - set-control:
+      part-id: btn7
+      control: pressed
+      value: 1
+  - wait-serial: '[MIDI TX] Ch1 CC26=127 (switch 7, momentary)'
+  - delay: 300ms
+  - set-control:
+      part-id: btn7
+      control: pressed
+      value: 0
+  - wait-serial: '[MIDI TX] Ch1 CC26=0 (switch 7, momentary)'
+  - delay: 100ms
+  # FLAG: three colors spinning counter-clockwise. Left on.
+  - set-control:
+      part-id: btn8
+      control: pressed
+      value: 1
+  - wait-serial: '[MIDI TX] Ch1 CC27=127 (switch 8, toggle)'
+  - delay: 200ms
+  - set-control:
+      part-id: btn8
+      control: pressed
+      value: 0
+  - delay: 100ms
+  # LOOP: keytimes entries with their own LED look (flash, spin), then a long press (counter-clockwise spin).
+  - set-control:
+      part-id: btn9
+      control: pressed
+      value: 1
+  - wait-serial: '[MIDI TX] Ch1 CC28=1 (switch 9)'
+  - delay: 200ms
+  - set-control:
+      part-id: btn9
+      control: pressed
+      value: 0
+  - delay: 100ms
+  - set-control:
+      part-id: btn9
+      control: pressed
+      value: 1
+  - wait-serial: '[MIDI TX] Ch1 CC28=2 (switch 9)'
+  - delay: 200ms
+  - set-control:
+      part-id: btn9
+      control: pressed
+      value: 0
+  - delay: 100ms
+  - set-control:
+      part-id: btn9
+      control: pressed
+      value: 1
+  - wait-serial: '[MIDI TX] Ch1 CC28=1 (switch 9)'
+  - wait-serial: '[MIDI TX] Ch1 CC29=127 (switch 9)'
+  - delay: 200ms
+  - set-control:
+      part-id: btn9
+      control: pressed
+      value: 0
+  - delay: 100ms
+  # Page switch with three animations running.
+  - set-control:
+      part-id: btn10
+      control: pressed
+      value: 1
+  - wait-serial: '[PAGE] page_inc -> page 1 (switch 10)'
+  - delay: 100ms
+  - set-control:
+      part-id: btn10
+      control: pressed
+      value: 0
+  - delay: 100ms
+  # Page 1. PC: the press flash uses the on look (spin) and ends by itself.
+  - set-control:
+      part-id: btn1
+      control: pressed
+      value: 1
+  - wait-serial: '[MIDI TX] Ch1 PC5 (switch 1)'
+  - delay: 100ms
+  - set-control:
+      part-id: btn1
+      control: pressed
+      value: 0
+  - delay: 400ms
+  # CC+ (STEP): flash look on each press; the second press lands while the first flash is still showing.
+  - set-control:
+      part-id: btn5
+      control: pressed
+      value: 1
+  - wait-serial: '[MIDI TX] Ch1 CC30=5 (switch 5, cc_inc)'
+  - delay: 100ms
+  - set-control:
+      part-id: btn5
+      control: pressed
+      value: 0
+  - delay: 100ms
+  - set-control:
+      part-id: btn5
+      control: pressed
+      value: 1
+  - wait-serial: '[MIDI TX] Ch1 CC30=10 (switch 5, cc_inc)'
+  - delay: 100ms
+  - set-control:
+      part-id: btn5
+      control: pressed
+      value: 0
+  - delay: 400ms
+  # Select group: the animation moves to the selected button.
+  - set-control:
+      part-id: btn6
+      control: pressed
+      value: 1
+  - wait-serial: '[MIDI TX] Ch1 CC60=1 (switch 6, select)'
+  - delay: 200ms
+  - set-control:
+      part-id: btn6
+      control: pressed
+      value: 0
+  - delay: 100ms
+  - set-control:
+      part-id: btn7
+      control: pressed
+      value: 1
+  - wait-serial: '[MIDI TX] Ch1 CC60=2 (switch 7, select)'
+  - delay: 200ms
+  - set-control:
+      part-id: btn7
+      control: pressed
+      value: 0
+  - delay: 100ms
+  # NOTE: one animation while on, another while off.
+  - set-control:
+      part-id: btn8
+      control: pressed
+      value: 1
+  - wait-serial: '[MIDI TX] Ch1 NoteOn60 vel127 (switch 8, toggle on)'
+  - delay: 200ms
+  - set-control:
+      part-id: btn8
+      control: pressed
+      value: 0
+  - delay: 100ms
+  - set-control:
+      part-id: btn8
+      control: pressed
+      value: 1
+  - wait-serial: '[MIDI TX] Ch1 NoteOff60 (switch 8, toggle off)'
+  - delay: 200ms
+  - set-control:
+      part-id: btn8
+      control: pressed
+      value: 0
+  - delay: 100ms
+  # Back to page 0: ARM's off-state flash starts again, and the pedal still answers.
+  - set-control:
+      part-id: btn10
+      control: pressed
+      value: 1
+  - wait-serial: '[PAGE] page_inc -> page 0 (switch 10)'
+  - delay: 100ms
+  - set-control:
+      part-id: btn10
+      control: pressed
+      value: 0
+  - delay: 300ms
+  - set-control:
+      part-id: btn1
+      control: pressed
+      value: 1
+  - wait-serial: '[MIDI TX] Ch1 CC20=127 (switch 1, toggle)'
+  - delay: 100ms
+  - set-control:
+      part-id: btn1
+      control: pressed
+      value: 0
+  - delay: 100ms

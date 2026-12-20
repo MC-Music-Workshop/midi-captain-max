@@ -128,14 +128,19 @@ pub(crate) fn get_volume_name(path: &Path) -> Option<String> {
     path.file_name()?.to_str().map(|s| s.to_string())
 }
 
-/// Check if a volume is a MIDI Captain device.
-///
-/// Accepts:
-/// 1. Volumes with a known name (CIRCUITPY, MIDICAPTAIN), or
-/// 2. Volumes whose config.json identifies as a MIDI Captain device
-///    (has a known `"device"` value: `"std10"`, `"mini6"`, `"nano4"`, `"duo2"`, or `"one1"`).
-///    This covers user-renamed drives (e.g. renamed in Finder) where the
-///    volume name no longer matches the default "MIDICAPTAIN".
+/// Whether the volume at `root` is a MIDI Captain whatever it's called: its
+/// config.json names a known `"device"`, or its `boot_out.txt` says
+/// CircuitPython. CircuitPython writes `boot_out.txt` on every start-up, so
+/// a drive renamed through USB Drive Name stays reachable even when its
+/// config.json is missing or broken. Detection and `validate_device_path`
+/// both use this.
+pub(crate) fn is_device_root(root: &Path) -> bool {
+    is_midi_captain_config(&root.join("config.json"))
+        || crate::installer::read_device_cp_version(root).is_some()
+}
+
+/// Check if a volume is a MIDI Captain device: a known name (CIRCUITPY,
+/// MIDICAPTAIN), or any name that passes `is_device_root`.
 fn check_volume(path: &Path) -> Option<DetectedDevice> {
     let name = get_volume_name(path)?;
     let config_path = path.join("config.json");
@@ -143,7 +148,7 @@ fn check_volume(path: &Path) -> Option<DetectedDevice> {
 
     let is_known_name = DEVICE_VOLUMES.iter().any(|v| name.eq_ignore_ascii_case(v));
 
-    if is_known_name || is_midi_captain_config(&config_path) {
+    if is_known_name || is_device_root(path) {
         Some(DetectedDevice {
             name: name.to_string(),
             path: path.to_path_buf(),
@@ -451,6 +456,37 @@ mod tests {
         // No config.json written
         let result = check_volume(dir.path());
         assert!(result.is_none(), "Unknown volume with no config should not be detected");
+    }
+
+    const CP_BOOT_OUT: &str =
+        "Adafruit CircuitPython 7.3.1 on 2022-06-22; Raspberry Pi Pico with rp2040\nUID:E6614103E7\n";
+
+    #[test]
+    #[cfg(not(target_os = "windows"))]
+    fn test_check_volume_custom_name_found_by_boot_out_without_config() {
+        // A drive renamed through USB Drive Name whose config.json is gone: the
+        // editor must still find it, or there's no way back in.
+        let dir = tempfile::TempDir::with_prefix("STAGE_L").unwrap();
+        std::fs::write(dir.path().join("boot_out.txt"), CP_BOOT_OUT).unwrap();
+        let device = check_volume(dir.path()).expect("CircuitPython drive should be detected");
+        assert!(!device.has_config);
+    }
+
+    #[test]
+    #[cfg(not(target_os = "windows"))]
+    fn test_check_volume_custom_name_found_by_boot_out_with_broken_config() {
+        let dir = tempfile::TempDir::with_prefix("STAGE_L").unwrap();
+        std::fs::write(dir.path().join("boot_out.txt"), CP_BOOT_OUT).unwrap();
+        std::fs::write(dir.path().join("config.json"), "{ truncated").unwrap();
+        assert!(check_volume(dir.path()).is_some());
+    }
+
+    #[test]
+    #[cfg(not(target_os = "windows"))]
+    fn test_check_volume_ignores_boot_out_that_isnt_circuitpython() {
+        let dir = tempfile::TempDir::with_prefix("BACKUP").unwrap();
+        std::fs::write(dir.path().join("boot_out.txt"), "some other tool's log\n").unwrap();
+        assert!(check_volume(dir.path()).is_none());
     }
 
     // ── MountTracker ──────────────────────────────────────────────────────────

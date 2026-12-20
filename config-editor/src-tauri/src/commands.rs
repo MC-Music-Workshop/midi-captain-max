@@ -135,9 +135,9 @@ impl From<serde_json::Error> for ConfigError {
 ///
 /// Accepts:
 /// 1. Volumes with a known name (CIRCUITPY or MIDICAPTAIN), or
-/// 2. Volumes whose config.json identifies as MIDI Captain (a known
-///    `"device"`), whatever the volume is called — the same rule device
-///    detection uses (`device::check_volume`).
+/// 2. Volumes that pass `device::is_device_root` (a MIDI Captain config.json
+///    or a CircuitPython `boot_out.txt`), whatever the volume is called —
+///    the same rule device detection uses.
 ///
 /// This used to also require a declared `usb_drive_name` to match the volume
 /// name. That added nothing (a config.json without the field passed on any
@@ -164,16 +164,16 @@ pub(crate) fn validate_device_path(path: &str) -> Result<(), ConfigError> {
         return Ok(());
     }
 
-    // Accept custom-named volumes that contain a valid MIDI Captain config.json.
+    // Accept custom-named volumes the same way detection does.
     if let Some(volume_path) = get_volume_path(&canonical) {
-        if crate::device::is_midi_captain_config(&volume_path.join("config.json")) {
+        if crate::device::is_device_root(&volume_path) {
             return Ok(());
         }
     }
 
     Err(ConfigError {
         message: format!(
-            "Path must be on a MIDI Captain device (CIRCUITPY, MIDICAPTAIN, or a volume with a MIDI Captain config.json), found: {}",
+            "Path must be on a MIDI Captain device (CIRCUITPY, MIDICAPTAIN, or a CircuitPython drive), found: {}",
             volume_name
         ),
         details: None,

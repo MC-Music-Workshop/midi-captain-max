@@ -88,6 +88,8 @@ If you own multiple MIDI Captains, it gets confusing which one is which when the
 
 The drive takes the new name the next time you power on the pedal with its drive showing (hold Switch 1 while powering on, or turn on **Development Mode**). The name is stored on the drive, so it stays across power cycles. Leave the field blank to keep the drive's current name; clearing it doesn't rename the drive back. The pedal needs firmware from the same release as the editor: older firmware never renamed the drive.
 
+Because older firmware never renamed anything, the first start-up after updating can rename a drive you didn't expect, for example `CIRCUITPY` to `MIDICAPTAIN`. We can't predict that for every pedal, but the fix always works: set the name you want in **USB Drive Name** (or click **Keep** when the editor warns about a rename), save, and power on with the drive showing. See [If Your Pedal's Drive Changes Name](docs/user/installation.md#if-your-pedals-drive-changes-name).
+
 ### Keytimes (Multi-State Cycling + Short/Long Press)
 
 Set a button's **Mode** to **Keytimes (short/long)** to make it cycle through multiple states on repeated presses, similar to the OEM SuperMode firmware. Each entry has its own messages and LED color, and short taps and long holds get **independent** cycles: the **Short Press Cycle** and the **Long Press Cycle**.

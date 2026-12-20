@@ -85,6 +85,21 @@ Click **Update Firmware** on the notice to run the same install as the **Firmwar
 
 A pedal running *newer* firmware than the Config Editor (for example after a development deploy) gets no notice.
 
+### If Your Pedal's Drive Changes Name
+
+The pedal names its USB drive after the **USB Drive Name** field in **Device Settings** each time it starts up with its drive showing. Earlier firmware never renamed the drive, so what happens the first time a pedal starts up after updating depends on that pedal's history, and we can't predict it for every pedal. A drive still called `CIRCUITPY` will usually become `MIDICAPTAIN`, the name new configs start with. A drive you renamed in Finder or File Explorer may go back to whatever **USB Drive Name** says.
+
+Whatever happens, this always gets you the name you want:
+
+1. Connect the pedal and open the Config Editor. It finds the pedal whatever its drive is called. If no drive appears, hold switch 1 / KEY0 while you turn the pedal on.
+2. In **Device Settings**, set **USB Drive Name** to the name you want. When the name there would rename the drive, the editor says so and offers **Keep** with the drive's current name.
+3. Click **Save to Device**.
+4. Turn the pedal off, then on again with its drive showing: hold switch 1 / KEY0, or turn on **Development Mode** first.
+
+If the editor finds the pedal but can't read its settings, click **New Config…**, choose the model, set **USB Drive Name**, and click **Save to Device**.
+
+To keep a name you set in Finder or File Explorer, leave **USB Drive Name** blank: the pedal then never renames its drive.
+
 ## First Run of the Config Editor
 
 The first time you use the page-template feature (**Edit Pages… → Save as template… / Add from template…**), the editor creates `Documents/MIDICaptainMAX/templates` for your saved page templates. The save dialog and the template picker both point here by default.

@@ -28,7 +28,7 @@ The config editor is a desktop app built with **SvelteKit 5 + Tauri 2 (Rust back
 | `src/lib/components/DisplaySection.svelte` | Display settings: text sizes and button label off-state (`label_off_mode`) |
 | `src-tauri/src/config.rs` | Rust config structs + validation; must mirror `config.schema.json` |
 | `src-tauri/src/commands.rs` | Tauri commands: read/write/validate config, restart device, path security |
-| `src-tauri/src/device.rs` | USB device detection and watcher (cross-platform) |
+| `src-tauri/src/device.rs` | USB device detection and watcher: polls mounted volumes every 2 s on every platform; `device-disconnected` carries the volume path |
 | `src-tauri/src/installer.rs` | Firmware installer (mirrors `deploy.sh` copy order) |
 | `src-tauri/src/updates.rs` | In-app editor updates (#18): `check_for_update` / `install_update` over `tauri-plugin-updater`; feed, channel and signing pipeline in [`.github/AGENTS.md`](../.github/AGENTS.md) "In-app updates" |
 | `src-tauri/src/config_files.rs` | Whole-config file IO with no device: open/save/default config, device type probe (#36) |
@@ -179,7 +179,7 @@ The config editor is held to **0 svelte-check warnings**. When adding form contr
 
 ## Serial Soft-Reboot
 
-`restart_device` sends Ctrl-C (`0x03`) + Ctrl-D (`0x04`) over serial to trigger a CircuitPython soft reload. The USB drive stays mounted — no eject or power cycle needed.
+`restart_device` sends Ctrl-C (`0x03`) + Ctrl-D (`0x04`) over serial to trigger a CircuitPython soft reload. The USB drive stays mounted — no eject or power cycle needed. A soft reload doesn't run `boot.py`, so a changed USB Drive Name applies at the next power-on that shows the drive. Until then the config's name and the volume's differ, which is why `validate_device_path` doesn't compare them.
 
 - **Port discovery** (`find_device_serial_port`): Filters by Adafruit VID (`0x239A`), then matches the port's USB serial number to the chip ID on the `UID:` line of the device's `boot_out.txt`. That's how several connected pedals are told apart. `boot.py` prints the line because CircuitPython 7.x doesn't write it, and `boot.py` output lands in `boot_out.txt`. A port reporting a different serial number is never picked. With no `UID:` line (older firmware, or not power-cycled since the update: `boot.py` runs only on a hard reset), it falls back to "exactly one Adafruit device or refuse".
 - **macOS cu.*/tty.* deduplication**: Each USB serial device appears as both `/dev/cu.*` and `/dev/tty.*`. Code deduplicates by preferring `cu.*` (doesn't block waiting for carrier detect).
@@ -208,6 +208,12 @@ Mirrors `deploy.sh`'s copy order. Key rules:
 ## Firmware Out-of-Sync Notice (#192)
 
 `+page.svelte` reads `get_firmware_versions` for the selected, connected device (on selection, after every Save to Device, after an install) and `firmwareSync.ts` classifies the pair: `older` and `unmanaged` (no `VERSION.txt`) show the banner; `newer` (dev deploys) and `unknown` (unparseable, e.g. `dev`) stay quiet so the dev workflow isn't nagged. Versions compare as `vX.Y.Z[-alpha|beta|rc.N][-N-gSHA]` with `git describe` commits ranking after their tag. The banner's **Update Firmware** calls `FirmwareInstaller`'s exported `install()` through `bind:this`, so it reuses the panel's whole flow (unsaved-changes prompt, progress, #132/#186 CTAs) instead of a second install path. Dismiss is keyed on device path + both versions, for the session only.
+
+## Device Watcher (`device.rs`)
+
+One polling loop on every platform: every 2 s it lists the mounted volumes (drive letters on Windows, `get_volumes_path()` entries elsewhere) and `MountTracker::poll` diffs them into connect/disconnect events, disconnects first. A volume that isn't recognized as a device is checked again on every poll. A volume is a device if it has a known name (`CIRCUITPY`, `MIDICAPTAIN`) or passes `is_device_root`: a MIDI Captain `config.json`, or a `boot_out.txt` from CircuitPython (written on every start-up). `validate_device_path` uses the same `is_device_root`, so a drive renamed through USB Drive Name stays reachable even with a missing or broken `config.json`; that, plus the Device Settings notice below, is the documented way out of any unwanted rename (`docs/user/installation.md`, "If Your Pedal's Drive Changes Name").
+
+**Rename notice (`DeviceSection.svelte`).** With a pedal connected, `pendingDriveRename(usb_drive_name, drive name)` (`validation.ts`) says whether the field will rename its drive at the next start-up; the notice names both and offers **Keep <current name>**, which sets the field to the drive's name. Shown for the selected, connected device whatever you're working on. macOS/Linux used `notify` filesystem events until #41; those checked a new volume once, at mount time, and a custom-named drive is only recognized by its config.json, which often isn't readable for the first second or two, so it never appeared until the app restarted. The first poll re-reports devices `scan_devices` already returned; the frontend's path dedupe drops them.
 
 ## Device Snapshots Go Stale (`+page.svelte`, `device.rs`)
 

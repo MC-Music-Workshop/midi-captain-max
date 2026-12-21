@@ -231,12 +231,13 @@ import PageControlSection from '$lib/components/PageControlSection.svelte';
         }
       });
       
-      unlistenDisconnect = await onDeviceDisconnected(async (name) => {
-        // Remove device by name. The form and any edits stay (D7); Save to
-        // Device disables itself via `deviceConnected`. selectedDevice is kept
-        // so the device is re-selected when it reconnects.
-        $devices = $devices.filter(d => d.name !== name);
-        $statusMessage = `Device disconnected: ${name}`;
+      unlistenDisconnect = await onDeviceDisconnected(async (path) => {
+        // Remove the device at that volume path. The form and any edits stay
+        // (D7); Save to Device disables itself via `deviceConnected`.
+        // selectedDevice is kept so the device is re-selected when it reconnects.
+        const gone = $devices.find(d => d.path === path);
+        $devices = $devices.filter(d => d.path !== path);
+        $statusMessage = `Device disconnected: ${gone?.name ?? path}`;
       });
       
       // Auto-select if only one device

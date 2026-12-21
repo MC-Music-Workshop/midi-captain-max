@@ -266,6 +266,24 @@ export const validators = {
   },
 };
 
+/**
+ * What USB Drive Name will do to a connected pedal's drive the next time it
+ * starts up with the drive showing (firmware: boot.py renames only when the
+ * name is set and differs). `null` when nothing changes. `current` is the
+ * drive's name as a USB Drive Name value, '' if nothing valid is left; macOS
+ * mounts a second volume with a name in use as "NAME 1", and drive names
+ * can't contain spaces, so that suffix isn't part of it.
+ */
+export function pendingDriveRename(
+  usbDriveName: string | undefined,
+  volumeName: string
+): { current: string; to: string } | null {
+  const to = (usbDriveName ?? '').toUpperCase();
+  if (!to) return null;
+  const current = volumeName.replace(/ \d+$/, '').toUpperCase().replace(/[^A-Z0-9_]/g, '').slice(0, 11);
+  return current === to ? null : { current, to };
+}
+
 // cc_inc/cc_dec (#11) button-level fields. Called for plain cc_inc/cc_dec buttons
 // and for keytimes buttons whose entries fire cc_inc/cc_dec (the fields ride on
 // the button). Mirrors the Rust ranges in config.rs so bad values fail inline.

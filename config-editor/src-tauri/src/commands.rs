@@ -135,10 +135,15 @@ impl From<serde_json::Error> for ConfigError {
 ///
 /// Accepts:
 /// 1. Volumes with a known name (CIRCUITPY or MIDICAPTAIN), or
-/// 2. Volumes whose config.json identifies as MIDI Captain **and** whose
-///    `usb_drive_name` matches the actual volume name (case-insensitive).
-///    This limits the surface: an arbitrary volume won't pass validation
-///    just because someone placed a config.json on it.
+/// 2. Volumes that pass `device::is_device_root` (a MIDI Captain config.json
+///    or a CircuitPython `boot_out.txt`), whatever the volume is called —
+///    the same rule device detection uses.
+///
+/// This used to also require a declared `usb_drive_name` to match the volume
+/// name. That added nothing (a config.json without the field passed on any
+/// volume) and locked the editor out of the pedal whenever the two differed,
+/// which is the normal state between saving a new USB Drive Name and the
+/// next power-on that applies it.
 pub(crate) fn validate_device_path(path: &str) -> Result<(), ConfigError> {
     let path = Path::new(path);
 
@@ -159,30 +164,16 @@ pub(crate) fn validate_device_path(path: &str) -> Result<(), ConfigError> {
         return Ok(());
     }
 
-    // Accept volumes that contain a valid MIDI Captain config.json.
-    // If usb_drive_name is explicitly declared in the config, it must match
-    // the actual volume name — preventing a stray config.json on an unrelated
-    // volume from passing. If usb_drive_name is not declared, any valid
-    // MIDI Captain config is accepted.
+    // Accept custom-named volumes the same way detection does.
     if let Some(volume_path) = get_volume_path(&canonical) {
-        let config_path = volume_path.join("config.json");
-        if crate::device::is_midi_captain_config(&config_path) {
-            match crate::device::parse_midi_captain_config(&config_path) {
-                Some(declared_name) if declared_name.eq_ignore_ascii_case(&volume_name) => {
-                    return Ok(());
-                }
-                None => {
-                    // No custom name declared — accept any valid MIDI Captain volume
-                    return Ok(());
-                }
-                _ => {} // declared name doesn't match this volume
-            }
+        if crate::device::is_device_root(&volume_path) {
+            return Ok(());
         }
     }
 
     Err(ConfigError {
         message: format!(
-            "Path must be on a MIDI Captain device (CIRCUITPY, MIDICAPTAIN, or a custom-named volume whose config.json usb_drive_name matches), found: {}",
+            "Path must be on a MIDI Captain device (CIRCUITPY, MIDICAPTAIN, or a CircuitPython drive), found: {}",
             volume_name
         ),
         details: None,

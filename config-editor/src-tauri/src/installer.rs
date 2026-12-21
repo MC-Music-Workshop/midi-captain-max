@@ -150,7 +150,7 @@ fn parse_circuitpython_version(s: &str) -> Option<(u8, u8, u8)> {
 /// Read `<device_root>/boot_out.txt` and extract the CircuitPython version.
 /// Missing/unreadable/unparseable file returns `None` (preflight then allows
 /// the install — we never block on absence of evidence).
-fn read_device_cp_version(device_root: &Path) -> Option<(u8, u8, u8)> {
+pub(crate) fn read_device_cp_version(device_root: &Path) -> Option<(u8, u8, u8)> {
     let path = device_root.join("boot_out.txt");
     let contents = fs::read_to_string(&path).ok()?;
     parse_circuitpython_version(&contents)

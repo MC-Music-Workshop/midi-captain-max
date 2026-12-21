@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { validateConfig, validateAllPages, buttonTurnsOff, keytimesUsesCcStep, ledStylesIgnored } from './validation';
+import { validateConfig, validateAllPages, buttonTurnsOff, keytimesUsesCcStep, ledStylesIgnored, pendingDriveRename } from './validation';
 import type { MidiCaptainConfig } from './types';
 
 function twoPageConfig(): MidiCaptainConfig {
@@ -473,5 +473,28 @@ describe('per-LED styles (led_on / led_off / entry led)', () => {
     expect(ledStylesIgnored({ label: 'X', type: 'cc_dec', cc_slots: 3 } as never)).toBe(true);
     expect(ledStylesIgnored({ label: 'X', type: 'cc_dec' } as never)).toBe(false);
     expect(ledStylesIgnored({ label: 'X', type: 'pc', mode: 'flash' } as never)).toBe(false);
+  });
+});
+
+describe('pendingDriveRename', () => {
+  it('says what the next start-up will rename the drive to', () => {
+    expect(pendingDriveRename('MIDICAPTAIN', 'STD10')).toEqual({ current: 'STD10', to: 'MIDICAPTAIN' });
+    expect(pendingDriveRename('MIDICAPTAIN', 'CIRCUITPY')).toEqual({ current: 'CIRCUITPY', to: 'MIDICAPTAIN' });
+  });
+
+  it('is null when the drive keeps its name', () => {
+    expect(pendingDriveRename(undefined, 'STD10')).toBeNull();
+    expect(pendingDriveRename('', 'STD10')).toBeNull();
+    expect(pendingDriveRename('STD10', 'STD10')).toBeNull();
+    expect(pendingDriveRename('std10', 'STD10')).toBeNull();
+  });
+
+  it("ignores the ' 1' macOS adds to a second volume with the same name", () => {
+    expect(pendingDriveRename('MIDICAPTAIN', 'MIDICAPTAIN 1')).toBeNull();
+  });
+
+  it('offers a keepable name only when the drive name has valid characters', () => {
+    expect(pendingDriveRename('MYRIG', 'Stage Left!')).toEqual({ current: 'STAGELEFT', to: 'MYRIG' });
+    expect(pendingDriveRename('MYRIG', '???')).toEqual({ current: '', to: 'MYRIG' });
   });
 });

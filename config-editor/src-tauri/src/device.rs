@@ -1,16 +1,12 @@
 //! Device detection via volume mounting
 
-#[cfg(not(target_os = "windows"))]
-use notify::{Config, RecommendedWatcher, RecursiveMode, Watcher, Event, EventKind};
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
-use std::sync::mpsc::{self, Sender, Receiver};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use std::time::Duration;
 use tauri::{command, AppHandle, Emitter};
-
-#[cfg(target_os = "windows")]
-use std::collections::HashSet;
 
 /// Known device volume names
 const DEVICE_VOLUMES: &[&str] = &["CIRCUITPY", "MIDICAPTAIN"];
@@ -31,27 +27,6 @@ pub fn is_midi_captain_config(config_path: &std::path::Path) -> bool {
         .and_then(|v| v.as_str())
         .and_then(crate::config::DeviceType::from_name)
         .is_some()
-}
-
-/// Parse a config.json and return the explicitly declared `usb_drive_name` if set,
-/// or `None` if the config is not a valid MIDI Captain config or has no custom name.
-///
-/// Returns `None` if:
-/// - the file doesn't exist, isn't valid JSON, or isn't a MIDI Captain config
-/// - the config is valid but has no `usb_drive_name` (no custom name declared)
-pub fn parse_midi_captain_config(config_path: &std::path::Path) -> Option<String> {
-    if !config_path.exists() {
-        return None;
-    }
-    let contents = std::fs::read_to_string(config_path).ok()?;
-    let value: serde_json::Value = serde_json::from_str(&contents).ok()?;
-    let device = value.get("device").and_then(|v| v.as_str())?;
-    crate::config::DeviceType::from_name(device)?;
-    // Return usb_drive_name only if explicitly set — no default fallback
-    value
-        .get("usb_drive_name")
-        .and_then(|v| v.as_str())
-        .map(|s| s.to_string())
 }
 
 /// Get the volumes directory for the current platform
@@ -83,25 +58,22 @@ pub(crate) fn get_volumes_path() -> PathBuf {
     }
 }
 
-/// Scan for devices on Windows by checking all drive letters
-#[cfg(target_os = "windows")]
-fn scan_windows_drives() -> Vec<DetectedDevice> {
-    let mut devices = Vec::new();
-    
-    // Check drive letters A-Z
-    for letter in b'A'..=b'Z' {
-        let drive = format!("{}:\\", letter as char);
-        let path = PathBuf::from(&drive);
-        
-        if path.exists() {
-            // Get volume label
-            if let Some(device) = check_volume(&path) {
-                devices.push(device);
-            }
-        }
+/// Every mounted volume root right now: drive letters on Windows, the
+/// entries of `get_volumes_path()` elsewhere.
+fn list_mounts() -> Vec<PathBuf> {
+    #[cfg(target_os = "windows")]
+    {
+        (b'A'..=b'Z')
+            .map(|letter| PathBuf::from(format!("{}:\\", letter as char)))
+            .filter(|p| p.exists())
+            .collect()
     }
-    
-    devices
+    #[cfg(not(target_os = "windows"))]
+    {
+        std::fs::read_dir(get_volumes_path())
+            .map(|entries| entries.flatten().map(|e| e.path()).collect())
+            .unwrap_or_default()
+    }
 }
 
 /// Detected device info
@@ -156,14 +128,19 @@ pub(crate) fn get_volume_name(path: &Path) -> Option<String> {
     path.file_name()?.to_str().map(|s| s.to_string())
 }
 
-/// Check if a volume is a MIDI Captain device.
-///
-/// Accepts:
-/// 1. Volumes with a known name (CIRCUITPY, MIDICAPTAIN), or
-/// 2. Volumes whose config.json identifies as a MIDI Captain device
-///    (has a known `"device"` value: `"std10"`, `"mini6"`, `"nano4"`, `"duo2"`, or `"one1"`).
-///    This covers user-renamed drives (e.g. renamed in Finder) where the
-///    volume name no longer matches the default "MIDICAPTAIN".
+/// Whether the volume at `root` is a MIDI Captain whatever it's called: its
+/// config.json names a known `"device"`, or its `boot_out.txt` says
+/// CircuitPython. CircuitPython writes `boot_out.txt` on every start-up, so
+/// a drive renamed through USB Drive Name stays reachable even when its
+/// config.json is missing or broken. Detection and `validate_device_path`
+/// both use this.
+pub(crate) fn is_device_root(root: &Path) -> bool {
+    is_midi_captain_config(&root.join("config.json"))
+        || crate::installer::read_device_cp_version(root).is_some()
+}
+
+/// Check if a volume is a MIDI Captain device: a known name (CIRCUITPY,
+/// MIDICAPTAIN), or any name that passes `is_device_root`.
 fn check_volume(path: &Path) -> Option<DetectedDevice> {
     let name = get_volume_name(path)?;
     let config_path = path.join("config.json");
@@ -171,7 +148,7 @@ fn check_volume(path: &Path) -> Option<DetectedDevice> {
 
     let is_known_name = DEVICE_VOLUMES.iter().any(|v| name.eq_ignore_ascii_case(v));
 
-    if is_known_name || is_midi_captain_config(&config_path) {
+    if is_known_name || is_device_root(path) {
         Some(DetectedDevice {
             name: name.to_string(),
             path: path.to_path_buf(),
@@ -186,26 +163,56 @@ fn check_volume(path: &Path) -> Option<DetectedDevice> {
 /// Scan for connected devices
 #[command]
 pub fn scan_devices() -> Vec<DetectedDevice> {
-    #[cfg(target_os = "windows")]
+    list_mounts().iter().filter_map(|path| check_volume(path)).collect()
+}
+
+/// How often the watcher rescans the mounted volumes.
+const POLL_INTERVAL: Duration = Duration::from_secs(2);
+
+/// What the watcher tells the frontend.
+#[derive(Debug, Clone)]
+pub(crate) enum DeviceEvent {
+    Connected(DetectedDevice),
+    /// The volume root that went away.
+    Disconnected(PathBuf),
+}
+
+/// Diffs successive volume listings into connect/disconnect events.
+#[derive(Default)]
+pub(crate) struct MountTracker {
+    /// Volume roots reported to the frontend as connected devices.
+    known: HashSet<PathBuf>,
+}
+
+impl MountTracker {
+    /// One poll. `mounts` is every volume root mounted now; `check` says
+    /// whether one is a device. A volume that isn't one yet is checked again
+    /// on every poll: a custom-named device is only recognized by reading its
+    /// config.json, which often isn't readable for the first second or two
+    /// after the mount.
+    pub(crate) fn poll<F>(&mut self, mounts: &[PathBuf], mut check: F) -> Vec<DeviceEvent>
+    where
+        F: FnMut(&Path) -> Option<DetectedDevice>,
     {
-        scan_windows_drives()
-    }
-    
-    #[cfg(not(target_os = "windows"))]
-    {
-        let volumes_path = get_volumes_path();
-        let mut devices = Vec::new();
-        
-        if let Ok(entries) = std::fs::read_dir(&volumes_path) {
-            for entry in entries.flatten() {
-                let path = entry.path();
-                if let Some(device) = check_volume(&path) {
-                    devices.push(device);
-                }
+        let mut events = Vec::new();
+
+        let mut gone: Vec<PathBuf> = self.known.iter().filter(|p| !mounts.contains(p)).cloned().collect();
+        gone.sort();
+        for path in gone {
+            self.known.remove(&path);
+            events.push(DeviceEvent::Disconnected(path));
+        }
+
+        for path in mounts {
+            if self.known.contains(path) {
+                continue;
+            }
+            if let Some(device) = check(path) {
+                self.known.insert(path.clone());
+                events.push(DeviceEvent::Connected(device));
             }
         }
-        
-        devices
+        events
     }
 }
 
@@ -215,8 +222,15 @@ static WATCHER_STARTED: AtomicBool = AtomicBool::new(false);
 // Global shutdown signal sender (allows stopping the watcher thread)
 static SHUTDOWN_TX: Mutex<Option<Sender<()>>> = Mutex::new(None);
 
-/// Start watching for device connections
-/// Emits "device-connected" and "device-disconnected" events
+/// Start watching for device connections.
+///
+/// Emits "device-connected" (a `DetectedDevice`) and "device-disconnected"
+/// (the volume root path). Polls the mounted volumes every `POLL_INTERVAL`
+/// on every platform. macOS/Linux used filesystem events on the volumes
+/// folder before, which checked a new volume once, at mount time: a
+/// custom-named drive whose config.json wasn't readable yet was never
+/// detected until the app restarted.
+///
 /// Note: Only one watcher can run at a time to prevent thread leaks
 #[command]
 pub fn start_device_watcher(app: AppHandle) -> Result<(), String> {
@@ -224,164 +238,32 @@ pub fn start_device_watcher(app: AppHandle) -> Result<(), String> {
     if WATCHER_STARTED.swap(true, Ordering::SeqCst) {
         return Ok(()); // Already running
     }
-    
-    #[cfg(target_os = "windows")]
-    {
-        start_windows_watcher(app)
-    }
-    
-    #[cfg(not(target_os = "windows"))]
-    {
-        start_unix_watcher(app)
-    }
-}
 
-/// Windows-specific watcher using polling
-#[cfg(target_os = "windows")]
-fn start_windows_watcher(app: AppHandle) -> Result<(), String> {
     let (shutdown_tx, shutdown_rx): (Sender<()>, Receiver<()>) = mpsc::channel();
-    
-    // Store shutdown sender for later use
     if let Ok(mut guard) = SHUTDOWN_TX.lock() {
         *guard = Some(shutdown_tx);
     }
-    
-    // Spawn polling thread
-    std::thread::spawn(move || {
-        let mut known_devices: HashSet<String> = HashSet::new();
-        
-        // Initial scan
-        for device in scan_windows_drives() {
-            known_devices.insert(device.name.clone());
-        }
-        
-        loop {
-            // Check for shutdown signal
-            if shutdown_rx.try_recv().is_ok() {
-                break;
-            }
-            
-            // Scan for devices
-            let current_devices = scan_windows_drives();
-            let current_names: HashSet<String> = 
-                current_devices.iter().map(|d| d.name.clone()).collect();
-            
-            // Check for newly connected devices
-            for device in current_devices {
-                if !known_devices.contains(&device.name) {
-                    let name = device.name.clone();
-                    let _ = app.emit("device-connected", device);
-                    known_devices.insert(name);
-                }
-            }
-            
-            // Check for disconnected devices
-            let disconnected: Vec<String> = known_devices
-                .difference(&current_names)
-                .cloned()
-                .collect();
-            
-            for name in disconnected {
-                let _ = app.emit("device-disconnected", name.clone());
-                known_devices.remove(&name);
-            }
-            
-            // Poll every 2 seconds
-            std::thread::sleep(Duration::from_secs(2));
-        }
-        
-        // Reset flag so watcher can be restarted if needed
-        WATCHER_STARTED.store(false, Ordering::SeqCst);
-    });
-    
-    Ok(())
-}
 
-/// Unix-specific watcher using filesystem events
-#[cfg(not(target_os = "windows"))]
-fn start_unix_watcher(app: AppHandle) -> Result<(), String> {
-    let (tx, rx) = mpsc::channel();
-    let (shutdown_tx, shutdown_rx): (Sender<()>, Receiver<()>) = mpsc::channel();
-    
-    // Store shutdown sender for later use
-    if let Ok(mut guard) = SHUTDOWN_TX.lock() {
-        *guard = Some(shutdown_tx);
-    }
-    
-    let mut watcher = RecommendedWatcher::new(
-        move |res: Result<Event, notify::Error>| {
-            if let Ok(event) = res {
-                let _ = tx.send(event);
-            }
-        },
-        // Configure for lower latency on macOS FSEvents
-        Config::default().with_poll_interval(Duration::from_millis(500)),
-    ).map_err(|e| e.to_string())?;
-    
-    let volumes_path = get_volumes_path();
-    watcher.watch(
-        &volumes_path,
-        RecursiveMode::NonRecursive,
-    ).map_err(|e| e.to_string())?;
-    
-    // Spawn thread to handle events
     std::thread::spawn(move || {
-        // Keep watcher alive
-        let _watcher = watcher;
-        
-        // Track which paths we have emitted "device-connected" for,
-        // so we can emit the matching "device-disconnected" even when
-        // the volume has a custom name not in DEVICE_VOLUMES.
-        let mut known_midi_captain_paths = std::collections::HashSet::new();
-        
+        let mut tracker = MountTracker::default();
         loop {
-            // Check for shutdown signal (non-blocking)
-            if shutdown_rx.try_recv().is_ok() {
-                break;
+            for event in tracker.poll(&list_mounts(), check_volume) {
+                let _ = match event {
+                    DeviceEvent::Connected(device) => app.emit("device-connected", device),
+                    DeviceEvent::Disconnected(path) => app.emit("device-disconnected", path),
+                };
             }
-            
-            // Check for filesystem events (with timeout to allow shutdown checks)
-            match rx.recv_timeout(std::time::Duration::from_millis(100)) {
-                Ok(event) => {
-                    match event.kind {
-                        EventKind::Create(_) => {
-                            // Volume mounted - check if it's a device
-                            for path in &event.paths {
-                                if let Some(device) = check_volume(path) {
-                                    known_midi_captain_paths.insert(path.clone());
-                                    let _ = app.emit("device-connected", device);
-                                }
-                            }
-                        }
-                        EventKind::Remove(_) => {
-                            // Volume unmounted - emit disconnect if we previously detected it
-                            for path in &event.paths {
-                                if known_midi_captain_paths.remove(path) {
-                                    let name_str = path
-                                        .file_name()
-                                        .map(|n| n.to_string_lossy().to_string())
-                                        .unwrap_or_default();
-                                    let _ = app.emit("device-disconnected", name_str);
-                                }
-                            }
-                        }
-                        _ => {}
-                    }
-                }
-                Err(mpsc::RecvTimeoutError::Timeout) => {
-                    // No event, continue loop (allows shutdown check)
-                }
-                Err(mpsc::RecvTimeoutError::Disconnected) => {
-                    // Channel closed, exit thread
-                    break;
-                }
+            // Sleep until the next poll, waking early on shutdown.
+            match shutdown_rx.recv_timeout(POLL_INTERVAL) {
+                Err(RecvTimeoutError::Timeout) => continue,
+                Ok(()) | Err(RecvTimeoutError::Disconnected) => break,
             }
         }
-        
+
         // Reset flag so watcher can be restarted if needed
         WATCHER_STARTED.store(false, Ordering::SeqCst);
     });
-    
+
     Ok(())
 }
 
@@ -576,27 +458,105 @@ mod tests {
         assert!(result.is_none(), "Unknown volume with no config should not be detected");
     }
 
+    const CP_BOOT_OUT: &str =
+        "Adafruit CircuitPython 7.3.1 on 2022-06-22; Raspberry Pi Pico with rp2040\nUID:E6614103E7\n";
+
     #[test]
-    fn test_parse_midi_captain_config_returns_drive_name() {
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("config.json");
-        std::fs::write(&path, r#"{"device": "std10", "usb_drive_name": "MYRIG", "buttons": []}"#).unwrap();
-        assert_eq!(parse_midi_captain_config(&path).as_deref(), Some("MYRIG"));
+    #[cfg(not(target_os = "windows"))]
+    fn test_check_volume_custom_name_found_by_boot_out_without_config() {
+        // A drive renamed through USB Drive Name whose config.json is gone: the
+        // editor must still find it, or there's no way back in.
+        let dir = tempfile::TempDir::with_prefix("STAGE_L").unwrap();
+        std::fs::write(dir.path().join("boot_out.txt"), CP_BOOT_OUT).unwrap();
+        let device = check_volume(dir.path()).expect("CircuitPython drive should be detected");
+        assert!(!device.has_config);
     }
 
     #[test]
-    fn test_parse_midi_captain_config_returns_none_when_no_custom_name() {
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("config.json");
-        std::fs::write(&path, r#"{"device": "mini6", "buttons": []}"#).unwrap();
-        assert_eq!(parse_midi_captain_config(&path), None);
+    #[cfg(not(target_os = "windows"))]
+    fn test_check_volume_custom_name_found_by_boot_out_with_broken_config() {
+        let dir = tempfile::TempDir::with_prefix("STAGE_L").unwrap();
+        std::fs::write(dir.path().join("boot_out.txt"), CP_BOOT_OUT).unwrap();
+        std::fs::write(dir.path().join("config.json"), "{ truncated").unwrap();
+        assert!(check_volume(dir.path()).is_some());
     }
 
     #[test]
-    fn test_parse_midi_captain_config_returns_none_for_non_device() {
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("config.json");
-        std::fs::write(&path, r#"{"device": "unknown"}"#).unwrap();
-        assert!(parse_midi_captain_config(&path).is_none());
+    #[cfg(not(target_os = "windows"))]
+    fn test_check_volume_ignores_boot_out_that_isnt_circuitpython() {
+        let dir = tempfile::TempDir::with_prefix("BACKUP").unwrap();
+        std::fs::write(dir.path().join("boot_out.txt"), "some other tool's log\n").unwrap();
+        assert!(check_volume(dir.path()).is_none());
+    }
+
+    // ── MountTracker ──────────────────────────────────────────────────────────
+
+    fn paths(ps: &[&str]) -> Vec<PathBuf> {
+        ps.iter().map(PathBuf::from).collect()
+    }
+
+    fn device_at(path: &Path) -> DetectedDevice {
+        DetectedDevice {
+            name: path.file_name().unwrap().to_string_lossy().to_string(),
+            path: path.to_path_buf(),
+            config_path: path.join("config.json"),
+            has_config: true,
+        }
+    }
+
+    /// A `check` that recognizes the listed paths as devices.
+    fn devices_at<'a>(ps: &'a [&'a str]) -> impl FnMut(&Path) -> Option<DetectedDevice> + 'a {
+        move |p: &Path| ps.iter().any(|d| Path::new(d) == p).then(|| device_at(p))
+    }
+
+    fn summary(events: &[DeviceEvent]) -> Vec<String> {
+        events
+            .iter()
+            .map(|e| match e {
+                DeviceEvent::Connected(d) => format!("+{}", d.path.display()),
+                DeviceEvent::Disconnected(p) => format!("-{}", p.display()),
+            })
+            .collect()
+    }
+
+    #[test]
+    fn test_tracker_connects_then_stays_quiet() {
+        let mut t = MountTracker::default();
+        let mounts = paths(&["/Volumes/MIDICAPTAIN", "/Volumes/Data"]);
+        let check = || devices_at(&["/Volumes/MIDICAPTAIN"]);
+        assert_eq!(summary(&t.poll(&mounts, check())), ["+/Volumes/MIDICAPTAIN"]);
+        assert!(t.poll(&mounts, check()).is_empty());
+    }
+
+    #[test]
+    fn test_tracker_disconnect_carries_the_path() {
+        let mut t = MountTracker::default();
+        let check = || devices_at(&["/Volumes/MYRIG"]);
+        t.poll(&paths(&["/Volumes/MYRIG"]), check());
+        assert_eq!(summary(&t.poll(&[], check())), ["-/Volumes/MYRIG"]);
+        assert!(t.poll(&[], check()).is_empty());
+    }
+
+    #[test]
+    fn test_tracker_renamed_drive_is_disconnect_then_connect() {
+        // macOS/Linux: the mount point is named after the volume.
+        let mut t = MountTracker::default();
+        let check = || devices_at(&["/Volumes/MIDICAPTAIN", "/Volumes/STAGE_L"]);
+        t.poll(&paths(&["/Volumes/MIDICAPTAIN"]), check());
+        let events = t.poll(&paths(&["/Volumes/STAGE_L"]), check());
+        assert_eq!(summary(&events), ["-/Volumes/MIDICAPTAIN", "+/Volumes/STAGE_L"]);
+    }
+
+    #[test]
+    fn test_tracker_catches_config_that_was_unreadable_at_mount() {
+        // A custom-named drive is recognized by its config.json, which often
+        // isn't readable yet when the volume first appears.
+        let mut t = MountTracker::default();
+        let mounts = paths(&["/Volumes/STAGE_L"]);
+        assert!(t.poll(&mounts, devices_at(&[])).is_empty());
+        assert!(t.poll(&mounts, devices_at(&[])).is_empty());
+        let events = t.poll(&mounts, devices_at(&["/Volumes/STAGE_L"]));
+        assert_eq!(summary(&events), ["+/Volumes/STAGE_L"]);
     }
 }
+

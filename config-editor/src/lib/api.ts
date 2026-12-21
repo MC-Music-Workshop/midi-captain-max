@@ -145,7 +145,8 @@ export function onDeviceConnected(callback: (device: DetectedDevice) => void) {
   });
 }
 
-export function onDeviceDisconnected(callback: (name: string) => void) {
+/** `path` is the volume root that went away (a `DetectedDevice.path`). */
+export function onDeviceDisconnected(callback: (path: string) => void) {
   return listen<string>('device-disconnected', (event) => {
     callback(event.payload);
   });

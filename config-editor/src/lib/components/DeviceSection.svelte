@@ -1,6 +1,8 @@
 <script lang="ts">
   import Accordion from './Accordion.svelte';
   import { config, setDevice, updateField } from '$lib/formStore';
+  import { devices, selectedDevice } from '$lib/stores';
+  import { pendingDriveRename } from '$lib/validation';
   import type { DeviceType } from '$lib/types';
   
   function handleDeviceChange(e: Event) {
@@ -32,6 +34,18 @@
   let globalChannel = $derived(($config.global_channel ?? 0) + 1);
   let devMode = $derived($config.dev_mode ?? false);
   let usbDriveName = $derived($config.usb_drive_name ?? '');
+
+  // The connected pedal's drive, and what this name does to it at its next
+  // start-up. Keep sets the field to the drive's current name, the one-click
+  // way out of a rename nobody wanted.
+  let drive = $derived(
+    $selectedDevice && $devices.some(d => d.path === $selectedDevice!.path) ? $selectedDevice : null
+  );
+  let rename = $derived(drive ? pendingDriveRename($config.usb_drive_name, drive.name) : null);
+
+  function keepDriveName() {
+    if (rename?.current) updateField('usb_drive_name', rename.current);
+  }
 
 </script>
 
@@ -95,13 +109,22 @@
         value={usbDriveName}
         onblur={handleUsbDriveNameChange}
         maxlength="11"
-        placeholder="MIDICAPTAIN"
+        placeholder="Keep current name"
       />
       <p class="help-text">
-        Set this to the device's USB drive name (max 11 chars, letters/numbers/underscores).
-        Renaming the physical drive must be done manually for now.
-        Leave blank to use "MIDICAPTAIN".
+        The name the pedal's drive shows on your computer (up to 11 letters, numbers or underscores).
+        The new name shows the next time you power on the pedal with its drive showing.
+        Leave blank to keep the drive's current name. Clearing it doesn't rename the drive back.
       </p>
+      {#if drive && rename}
+        <div class="rename-notice" role="status">
+          The pedal's drive is called <strong>{drive.name}</strong> now. With this name, it becomes
+          <strong>{rename.to}</strong> the next time the pedal starts up with its drive showing.
+          {#if rename.current}
+            <button type="button" onclick={keepDriveName}>Keep {rename.current}</button>
+          {/if}
+        </div>
+      {/if}
     </div>
 
     <div class="field-group">
@@ -202,5 +225,19 @@
     font-size: 0.875rem;
     color: var(--text-secondary, #666);
     margin: 0;
+  }
+
+  .rename-notice {
+    border: 1px solid #c89200;
+    background: #fff7e0;
+    color: #5a4400;
+    padding: 0.6rem 0.8rem;
+    border-radius: 4px;
+    font-size: 0.875rem;
+    line-height: 1.4;
+  }
+
+  .rename-notice button {
+    margin-left: 0.5rem;
   }
 </style>

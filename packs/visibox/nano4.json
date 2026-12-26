@@ -1,0 +1,43 @@
+{
+  "device": "nano4",
+  "active_page": 0,
+  "global_channel": 0,
+  "pages": [
+    {
+      "name": "VISIBOX",
+      "buttons": [
+        {
+          "label": "CLIP 1",
+          "type": "note",
+          "note": 60,
+          "mode": "momentary",
+          "color": "cyan"
+        },
+        {
+          "label": "CLIP 2",
+          "type": "note",
+          "note": 61,
+          "mode": "momentary",
+          "color": "cyan"
+        },
+        {
+          "label": "PREV",
+          "type": "note",
+          "note": 58,
+          "mode": "momentary",
+          "color": "red"
+        },
+        {
+          "label": "NEXT",
+          "type": "note",
+          "note": 59,
+          "mode": "momentary",
+          "color": "red"
+        }
+      ]
+    }
+  ],
+  "display": {
+    "label_off_mode": "invert"
+  }
+}

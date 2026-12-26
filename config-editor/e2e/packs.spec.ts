@@ -12,6 +12,7 @@ async function loadWithPack(page: Page, devices: string[], confirm = true) {
   await page.getByRole('button', { name: 'Install Pack…' }).click();
 }
 
+const dialog = (page: Page) => page.evaluate(() => (window as any).__E2E_DIALOG__);
 const installed = (page: Page) => page.evaluate(() => (window as any).__E2E_PACK_INSTALL__);
 
 test('installs the pack on the connected pedal and restarts it', async ({ page }) => {
@@ -25,10 +26,12 @@ test('installs the pack on the connected pedal and restarts it', async ({ page }
 
 test('writes nothing when the user cancels', async ({ page }) => {
   await loadWithPack(page, ['one1'], false);
+  await expect.poll(() => dialog(page)).toContain('Install Visibox on this');
   expect(await installed(page)).toBeUndefined();
 });
 
 test('writes nothing when the pack has no layout for this model', async ({ page }) => {
   await loadWithPack(page, ['std10']);
+  await expect.poll(() => dialog(page)).toContain('Visibox has no layout for');
   expect(await installed(page)).toBeUndefined();
 });

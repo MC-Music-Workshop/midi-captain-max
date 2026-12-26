@@ -69,8 +69,12 @@ export async function loadApp(page: Page, config: unknown) {
             if ((window as any).__E2E_UPDATE_FAILS__) throw new Error('signature mismatch');
             // A real install restarts the app, so the call never returns.
             return new Promise(() => {});
-          case 'plugin:dialog|message': return null;
-          case 'plugin:dialog|ask': return (window as any).__E2E_ASK__ ?? false;
+          case 'plugin:dialog|message':
+            (window as any).__E2E_DIALOG__ = (args as any).message;
+            return null;
+          case 'plugin:dialog|ask':
+            (window as any).__E2E_DIALOG__ = (args as any).message;
+            return (window as any).__E2E_ASK__ ?? false;
           case 'scan_devices':
             return [{
               name: 'MIDICAPTAIN',

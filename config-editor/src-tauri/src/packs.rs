@@ -197,10 +197,16 @@ mod tests {
     }
 
     #[test]
-    fn the_shipped_visibox_pack_is_valid() {
+    fn the_shipped_visibox_pack_installs_on_every_model_it_lists() {
         let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packs/visibox/visibox.mcmpack");
         let info = open_pack(path.to_string_lossy().to_string()).unwrap();
         assert_eq!(info.name, "Visibox");
-        assert_eq!(info.devices, [DeviceType::Std10, DeviceType::Mini6, DeviceType::Nano4]);
+        assert_eq!(info.devices.len(), 3);
+        for device in info.devices {
+            let pedal = tempfile::tempdir().unwrap();
+            install_pack_to(&path, pedal.path(), device, pedal.path()).unwrap();
+            assert_eq!(config_device(&read_json(&pedal.path().join("config.json"))), Some(device));
+            assert!(pedal.path().join(BACKGROUND_FILE).exists());
+        }
     }
 }

@@ -195,6 +195,16 @@ export async function deviceConfigType(devicePath: string): Promise<DeviceType |
   return invoke('device_config_type', { devicePath });
 }
 
+// Packs: a layout per pedal model plus an optional background image (#244).
+export async function openPack(path: string): Promise<{ name: string; devices: DeviceType[] }> {
+  return invoke('open_pack', { path });
+}
+
+/** Backs up the pedal's config, then writes the pack's image and layout. */
+export async function installPack(path: string, devicePath: string, device: DeviceType): Promise<void> {
+  return invoke('install_pack', { path, devicePath, device });
+}
+
 /**
  * Run one assistant tool (#230) against `config`, the open form's config.
  * Nothing is written; a valid `apply_changes` returns the merged config.

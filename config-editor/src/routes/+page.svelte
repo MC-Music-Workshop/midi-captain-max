@@ -11,7 +11,7 @@
     scanDevices, startDeviceWatcher, readConfigRaw, writeConfigRaw,
     onDeviceConnected, onDeviceDisconnected, restartDevice, ejectDevice,
     rpiRp2MountPath, detectOemV5Port, configsDir, openConfigFile, saveConfigFile,
-    defaultConfig, deviceConfigType, getFirmwareVersions
+    defaultConfig, deviceConfigType, getFirmwareVersions, openPack, installPack
   } from '$lib/api';
   import type { DetectedDevice, DeviceType, FirmwareVersions } from '$lib/types';
   import { firmwareSync, needsFirmwareNotice } from '$lib/firmwareSync';
@@ -385,23 +385,26 @@ import PageControlSection from '$lib/components/PageControlSection.svelte';
     return JSON.stringify(normalizeConfig(get(config)), null, 2);
   }
 
-  // D8/D10: confirm before writing a config to a device of a different model.
-  async function confirmDeviceType(device: DetectedDevice, configType: DeviceType): Promise<boolean> {
+  // The pedal's model from its config.json, or asked for when that can't be read (D10).
+  async function resolveDeviceType(device: DetectedDevice, initial?: DeviceType) {
     let deviceType: DeviceType | null = null;
     try {
       deviceType = await deviceConfigType(device.path);
     } catch {
-      // Unreadable: treated as unknown below.
+      // Unreadable: ask below.
     }
-    if (deviceType === null) {
-      deviceType = await pickDeviceType({
-        title: 'Which model is this device?',
-        message: "Its current config.json doesn't say, so choose its model.",
-        confirmLabel: 'Continue',
-        initial: configType,
-      });
-      if (deviceType === null) return false;
-    }
+    return deviceType ?? pickDeviceType({
+      title: 'Which model is this device?',
+      message: "Its current config.json doesn't say, so choose its model.",
+      confirmLabel: 'Continue',
+      initial,
+    });
+  }
+
+  // D8: confirm before writing a config to a device of a different model.
+  async function confirmDeviceType(device: DetectedDevice, configType: DeviceType): Promise<boolean> {
+    const deviceType = await resolveDeviceType(device, configType);
+    if (deviceType === null) return false;
     if (deviceType === configType) return true;
     return ask(
       `This device is set up as a ${DEVICE_LABELS[deviceType]}. Save a ${DEVICE_LABELS[configType]} config to it?`,
@@ -504,6 +507,44 @@ import PageControlSection from '$lib/components/PageControlSection.svelte';
     }
   }
   
+  // Set the selected pedal up from a .mcmpack file: layout, MIDI settings and
+  // background image, then restart it.
+  async function doInstallPack() {
+    const device = $selectedDevice;
+    if (!device || !deviceConnected) return;
+    if (workingOnDevice && !(await confirmDiscard())) return;
+    try {
+      const path = await open({
+        title: 'Install pack',
+        multiple: false,
+        filters: [{ name: 'MIDI Captain pack', extensions: ['mcmpack'] }],
+      });
+      if (typeof path !== 'string') return; // cancelled
+      const pack = await openPack(path);
+      const deviceType = await resolveDeviceType(device);
+      if (!deviceType) return;
+      if (!pack.devices.includes(deviceType)) {
+        await message(
+          `${pack.name} has no layout for the ${DEVICE_LABELS[deviceType]}. It supports: ${pack.devices.map(d => DEVICE_LABELS[d]).join(', ')}.`,
+          { title: 'Install Pack', kind: 'warning' }
+        );
+        return;
+      }
+      if (!(await ask(
+        `Install ${pack.name} on this ${DEVICE_LABELS[deviceType]}? It replaces the pedal's config and background image. ` +
+        'The current config is backed up to Documents/MIDICaptainMAX/backups.',
+        { title: 'Install Pack', okLabel: 'Install', cancelLabel: 'Cancel' }
+      ))) return;
+
+      await installPack(path, device.path, deviceType);
+      if ($workingOn === null || workingOnDevice) await loadFromDevice(device);
+      await doRestartDevice();
+      $statusMessage = `${pack.name} installed. ${$statusMessage}`;
+    } catch (e: any) {
+      await message(errText(e), { title: 'Could not install pack', kind: 'error' });
+    }
+  }
+
   async function doRestartDevice() {
     if (!$selectedDevice) return;
 
@@ -779,6 +820,13 @@ import PageControlSection from '$lib/components/PageControlSection.svelte';
         title={deviceConnected ? '' : 'No device connected'}
       >
         Reload from Device
+      </button>
+      <button
+        class="secondary"
+        onclick={doInstallPack}
+        disabled={!deviceConnected || $isLoading}
+      >
+        Install Pack…
       </button>
       <button 
         class="secondary"

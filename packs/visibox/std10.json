@@ -1,0 +1,100 @@
+{
+  "device": "std10",
+  "active_page": 0,
+  "global_channel": 0,
+  "pages": [
+    {
+      "name": "VISIBOX",
+      "buttons": [
+        {
+          "label": "1",
+          "type": "note",
+          "note": 60,
+          "mode": "momentary",
+          "color": "cyan"
+        },
+        {
+          "label": "2",
+          "type": "note",
+          "note": 61,
+          "mode": "momentary",
+          "color": "cyan"
+        },
+        {
+          "label": "3",
+          "type": "note",
+          "note": 62,
+          "mode": "momentary",
+          "color": "cyan"
+        },
+        {
+          "label": "4",
+          "type": "note",
+          "note": 63,
+          "mode": "momentary",
+          "color": "cyan"
+        },
+        {
+          "label": "PRV",
+          "type": "note",
+          "note": 58,
+          "mode": "momentary",
+          "color": "red"
+        },
+        {
+          "label": "5",
+          "type": "note",
+          "note": 64,
+          "mode": "momentary",
+          "color": "cyan"
+        },
+        {
+          "label": "6",
+          "type": "note",
+          "note": 65,
+          "mode": "momentary",
+          "color": "cyan"
+        },
+        {
+          "label": "7",
+          "type": "note",
+          "note": 66,
+          "mode": "momentary",
+          "color": "cyan"
+        },
+        {
+          "label": "8",
+          "type": "note",
+          "note": 67,
+          "mode": "momentary",
+          "color": "cyan"
+        },
+        {
+          "label": "NXT",
+          "type": "note",
+          "note": 59,
+          "mode": "momentary",
+          "color": "red"
+        }
+      ],
+      "encoder": {
+        "enabled": true,
+        "cc": 7,
+        "label": "VOL",
+        "min": 0,
+        "max": 127,
+        "initial": 127,
+        "push": {
+          "enabled": true,
+          "label": "STOP",
+          "type": "note",
+          "note": 48,
+          "mode": "momentary"
+        }
+      }
+    }
+  ],
+  "display": {
+    "label_off_mode": "invert"
+  }
+}

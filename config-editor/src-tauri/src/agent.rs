@@ -190,7 +190,7 @@ pub fn get_config(target: Option<&str>) -> Result<Value, ConfigError> {
     Ok(result)
 }
 
-fn backups_dir() -> Result<PathBuf, ConfigError> {
+pub(crate) fn backups_dir() -> Result<PathBuf, ConfigError> {
     Ok(dirs::document_dir()
         .ok_or_else(|| ConfigError::msg("Could not resolve Documents dir"))?
         .join("MIDICaptainMAX")
@@ -198,7 +198,7 @@ fn backups_dir() -> Result<PathBuf, ConfigError> {
 }
 
 /// Copy the config about to be replaced into `dir`; returns the copy's path.
-fn write_backup(dir: &Path, config_path: &Path, contents: &str) -> Result<PathBuf, ConfigError> {
+pub(crate) fn write_backup(dir: &Path, config_path: &Path, contents: &str) -> Result<PathBuf, ConfigError> {
     // A pedal's file is always `config.json`, so name its backup after the drive.
     let stem = config_path.file_stem().and_then(|s| s.to_str()).unwrap_or("config");
     let label = if stem == "config" {

@@ -37,6 +37,8 @@ A **●** next to the name means what you're working on doesn't have your latest
 
 **Two devices connected:** picking a device in the header loads it. To save a file to the second device, pick that device first, then load the file.
 
+**Install a pack:** a pack is one `.mcmpack` file that sets the pedal up for a particular app: buttons, MIDI settings and, if it has one, a background image for the screen. Connect the pedal, click **Install Pack…**, and choose the file. The editor picks the layout for your model, backs up the pedal's current config to `Documents/MIDICaptainMAX/backups`, and restarts the pedal. Installing a pack without an image removes the previous pack's image.
+
 ## Development Mode applies at power-up
 
 **Development Mode**, under **Device Settings**, decides whether the pedal's USB drive appears when the pedal powers on. It takes effect the next time you power on the pedal, not when the editor restarts it:

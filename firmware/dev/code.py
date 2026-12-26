@@ -643,12 +643,16 @@ exp2_label = None
 if HAS_TFT:
     main_group = displayio.Group()
 
-    # Background
-    bg_bitmap = displayio.Bitmap(240, 240, 1)
-    bg_palette = displayio.Palette(1)
-    bg_palette[0] = 0x000000
-    bg_sprite = displayio.TileGrid(bg_bitmap, pixel_shader=bg_palette, x=0, y=0)
-    main_group.append(bg_sprite)
+    # Optional background image (#244), read from flash as it's drawn. Without
+    # one, displayio fills uncovered pixels with black, so no bitmap is needed.
+    try:
+        _bg = displayio.OnDiskBitmap(open("/background.bmp", "rb"))
+        main_group.append(displayio.TileGrid(_bg, pixel_shader=_bg.pixel_shader))
+        print("Background image loaded")
+    except OSError:
+        pass  # no image installed
+    except Exception as e:
+        print(f"Background image skipped: {e}")
 
     # Geometry, boot colors, and label text all come from the shared pure
     # screen model (core/display_model.py) — the same model the browser demo

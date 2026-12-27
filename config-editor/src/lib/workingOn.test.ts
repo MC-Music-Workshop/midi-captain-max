@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { buttonStates, afterSaveToDevice, afterSaveToFileAs, workingOnLabel, type WorkingOn } from './workingOn';
+import { buttonStates, afterSaveToDevice, afterSaveToFileAs, workingOnLabel, nameFromPath, configTitle, suggestedFileName, type WorkingOn } from './workingOn';
 import type { DetectedDevice } from './types';
 
 const dev: DetectedDevice = { name: 'MIDICAPTAIN', path: '/Volumes/MC', config_path: '/Volumes/MC/config.json', has_config: true };
@@ -65,5 +65,24 @@ describe('workingOnLabel', () => {
     expect(workingOnLabel(onFile)).toBe('lead.json');
     expect(workingOnLabel(onNew)).toBe('New config');
     expect(workingOnLabel(null)).toBe('');
+  });
+});
+
+describe('config name and version', () => {
+  it('takes a missing name from the file name', () => {
+    expect(nameFromPath('/Users/x/configs/Lead Rig.JSON')).toBe('Lead Rig');
+    expect(nameFromPath('C:\\configs\\lead.json')).toBe('lead');
+    // Cut by character, never through an emoji.
+    expect(nameFromPath(`/x/${'🎸'.repeat(41)}.json`)).toBe('🎸'.repeat(40));
+  });
+  it('shows whichever of name and version is set', () => {
+    expect(configTitle({ name: 'Lead Rig', version: '3' })).toBe('Lead Rig v3');
+    expect(configTitle({ name: 'Lead Rig', version: 'V3' })).toBe('Lead Rig v3');
+    expect(configTitle({ name: 'Lead Rig' })).toBe('Lead Rig');
+    expect(configTitle({})).toBe('');
+  });
+  it('suggests a file name that every OS accepts', () => {
+    expect(suggestedFileName({ name: 'AC/DC: set', version: '1.2', device: 'mini6', pages: [] })).toBe('AC-DC- set v1.2.json');
+    expect(suggestedFileName({ device: 'mini6', pages: [] })).toBe('mini6.json');
   });
 });

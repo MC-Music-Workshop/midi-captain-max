@@ -146,6 +146,14 @@ export type Long = KeytimesEntry[];
  */
 export interface MIDICaptainConfig {
   /**
+   * The config's name, for the editor and config file. Stays with the config when its file is renamed or it's saved to a device. Not used by the firmware.
+   */
+  name?: string;
+  /**
+   * The config's own version, as typed by the user ("3", "1.2"). Not the firmware or editor version. Not used by the firmware.
+   */
+  version?: string;
+  /**
    * Device model. Determines button count and feature availability (encoder/expression are STD10-only).
    */
   device?: "std10" | "mini6" | "nano4" | "duo2" | "one1";

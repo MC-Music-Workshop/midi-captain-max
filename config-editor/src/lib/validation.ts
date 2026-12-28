@@ -144,10 +144,6 @@ export interface ValidationResult {
   errors: Map<string, string>;
 }
 
-export interface FieldValidator {
-  (value: any, config?: MidiCaptainConfig): string | null;
-}
-
 export const validators = {
   // Footswitch labels: max 6 chars of letters/digits/space/hyphen (schema pattern).
   // The encoder push's schema label is any string up to 8 chars, so pass

@@ -16,24 +16,12 @@ import type {
 } from './types';
 
 // Config operations
-export async function readConfig(path: string): Promise<MidiCaptainConfig> {
-  return invoke('read_config', { path });
-}
-
 export async function readConfigRaw(path: string): Promise<string> {
   return invoke('read_config_raw', { path });
 }
 
-export async function writeConfig(path: string, config: MidiCaptainConfig): Promise<void> {
-  return invoke('write_config', { path, config });
-}
-
 export async function writeConfigRaw(path: string, json: string): Promise<void> {
   return invoke('write_config_raw', { path, json });
-}
-
-export async function validateConfig(json: string): Promise<void> {
-  return invoke('validate_config', { json });
 }
 
 export async function restartDevice(path: string): Promise<void> {

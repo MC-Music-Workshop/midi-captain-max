@@ -1,5 +1,5 @@
 // Svelte stores for state management
-import { writable, derived } from 'svelte/store';
+import { writable } from 'svelte/store';
 import type { DetectedDevice } from './types';
 import type { WorkingOn } from './workingOn';
 
@@ -8,9 +8,6 @@ export const devices = writable<DetectedDevice[]>([]);
 
 // Currently selected device
 export const selectedDevice = writable<DetectedDevice | null>(null);
-
-// Current config as raw JSON (for text editor)
-export const currentConfigRaw = writable<string>('');
 
 // What the editor is working on (device, file, or new config). null = nothing open.
 export const workingOn = writable<WorkingOn | null>(null);
@@ -21,12 +18,6 @@ export const validationErrors = writable<string[]>([]);
 // UI state
 export const isLoading = writable<boolean>(false);
 export const statusMessage = writable<string>('');
-
-// Derived: is a device selected and has config
-export const canEdit = derived(
-  [selectedDevice, currentConfigRaw],
-  ([$device, $configRaw]) => $device !== null && $configRaw !== ''
-);
 
 // What the toolbar Save button does. Sticky across sessions via localStorage
 // ('save' = write config.json only; 'save_restart' = write, then soft-reboot the

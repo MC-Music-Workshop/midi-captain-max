@@ -10,7 +10,7 @@ mod templates;
 mod updates;
 
 use agent::agent_tool;
-use commands::{detect_oem_v5_port, eject_device, enter_bootloader, enter_bootloader_oem_v5, read_config, read_config_raw, restart_device, validate_config, write_config, write_config_raw};
+use commands::{detect_oem_v5_port, eject_device, enter_bootloader, enter_bootloader_oem_v5, read_config_raw, restart_device, write_config_raw};
 use config_files::{configs_dir, default_config, device_config_type, open_config_file, save_config_file};
 use device::{scan_devices, start_device_watcher, stop_device_watcher};
 use installer::{get_firmware_versions, install_firmware};
@@ -27,11 +27,8 @@ pub fn run() {
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .invoke_handler(tauri::generate_handler![
-            read_config,
             read_config_raw,
-            write_config,
             write_config_raw,
-            validate_config,
             restart_device,
             eject_device,
             enter_bootloader,

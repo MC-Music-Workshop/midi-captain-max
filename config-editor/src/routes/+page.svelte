@@ -4,7 +4,7 @@
   import { message, ask, open, save } from '@tauri-apps/plugin-dialog';
   import { getVersion } from '@tauri-apps/api/app';
   import {
-    devices, selectedDevice, currentConfigRaw, workingOn,
+    devices, selectedDevice, workingOn,
     validationErrors, statusMessage, isLoading
   } from '$lib/stores';
   import {
@@ -280,7 +280,6 @@ import PageControlSection from '$lib/components/PageControlSection.svelte';
 
   function applyLoaded(configRaw: string, working: WorkingOn, status: string) {
     loadConfig(JSON.parse(configRaw));
-    $currentConfigRaw = configRaw;
     $workingOn = working;
     $validationErrors = [];
     $statusMessage = status;
@@ -429,7 +428,6 @@ import PageControlSection from '$lib/components/PageControlSection.svelte';
       const outcome = afterSaveToDevice(working, device);
       $workingOn = outcome.working;
       if (outcome.clearsDirty) {
-        $currentConfigRaw = configJson;
         markSaved();
       }
 
@@ -547,7 +545,6 @@ import PageControlSection from '$lib/components/PageControlSection.svelte';
       $selectedDevice = null;
       if (workingOnDevice) {
         $workingOn = null;
-        $currentConfigRaw = '';
       }
       $statusMessage = `${ejectedName} ejected safely`;
 

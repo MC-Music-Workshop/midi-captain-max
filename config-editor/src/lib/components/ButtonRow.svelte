@@ -69,7 +69,6 @@
     if (!target) return null;
     return target.name ? `“${target.name}”` : `Page ${idx + 1}`;
   });
-  let showMode = $derived(isCC || isNote || isPCType || isHID);
   // Select mode (radio group) is valid only on plain PC and CC types.
   let canSelectMode = $derived(isPC || isCC);
   let isSelectMode = $derived(button.mode === 'select');

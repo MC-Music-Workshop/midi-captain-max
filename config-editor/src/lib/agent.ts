@@ -1,15 +1,18 @@
-// The Config Editor's assistant (#230 phase 2): describe a change in plain
-// language and it edits the open config. Same tools and prompt as the `mcm-mcp`
-// server (`config-editor/agent/`); here they act on the form, not on a file, so
-// a change lands as unsaved edits (one undo step) for the user to review and save.
+// The Config Editor's assistant (#230): describe a change in plain language and
+// it edits the open config, or describe a problem and it checks the pedal. Same
+// tools and prompt as the `mcm-mcp` server (`config-editor/agent/`); here the
+// config tools act on the form, not on a file, so a change lands as unsaved
+// edits (one undo step) for the user to review and save.
 
 import Anthropic from '@anthropic-ai/sdk';
 import { get } from 'svelte/store';
 import toolDefinitions from '../../agent/tools.json';
 import prompt from '../../agent/prompt.md?raw';
 import { agentTool } from './api';
-import { formState, normalizeConfig, replaceConfig } from './formStore';
+import { formState, isDirty, normalizeConfig, replaceConfig } from './formStore';
+import { workingOn } from './stores';
 import { validateConfig, validateAllPages } from './validation';
+import { workingOnLabel } from './workingOn';
 import type { MidiCaptainConfig } from './types';
 
 export const AGENT_MODEL = 'claude-opus-5-5';
@@ -17,14 +20,12 @@ export const AGENT_MODEL = 'claude-opus-5-5';
 // Bounds what one request can spend if the model keeps calling tools.
 const MAX_TOOL_ROUNDS = 8;
 
-// `list_devices` has no meaning here (the config is the open form) and the
-// schema goes in the system prompt, so the model never needs `get_schema`.
-const EDITOR_TOOL_NAMES = ['get_config', 'validate', 'apply_changes'];
-const tools = (toolDefinitions as Anthropic.Tool[]).filter(t => EDITOR_TOOL_NAMES.includes(t.name));
+// The schema goes in the system prompt, so the model never needs `get_schema`.
+const tools = (toolDefinitions as Anthropic.Tool[]).filter(t => t.name !== 'get_schema');
 
 const EDITOR_NOTES = `
 
-You are running inside the Config Editor. The config is the one open in the editor: never pass \`target\`. \`apply_changes\` puts your edit in the editor as unsaved changes; the user reviews it and saves it to the pedal themselves, so end by telling them to review and save. The panel shows your reply as plain text: no Markdown. The full config schema follows, so you do not need a \`get_schema\` tool.
+You are running inside the Config Editor. \`get_config\` returns the config open in the editor; pass \`target\` (a drive path from \`list_devices\`) to read what is saved on a pedal instead. Never pass \`target\` to \`apply_changes\`: it puts your edit in the editor as unsaved changes, and the user reviews it and saves it to the pedal themselves, so end by telling them to review and save. \`list_devices\` also returns \`open_config\` (what the editor is working on, and whether it has unsaved edits) and \`bundled_firmware\` (the version Update Firmware installs). The editor itself asks the user to confirm \`restart_pedal\`, so call it without asking first. The panel shows your reply as plain text: no Markdown. The full config schema follows, so you do not need a \`get_schema\` tool.
 
 `;
 
@@ -59,16 +60,28 @@ export interface ToolOutcome {
   applied: boolean;
 }
 
-/** Run one tool call from the model against the open form. */
-export async function runEditorTool(name: string, input: unknown): Promise<ToolOutcome> {
+/** Run one tool call from the model against the open form or the pedal. */
+export async function runEditorTool(
+  name: string,
+  input: unknown,
+  confirmRestart: () => Promise<boolean>,
+): Promise<ToolOutcome> {
   const args = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>;
+  const open = get(workingOn);
   let result: Record<string, unknown>;
   try {
-    if (!EDITOR_TOOL_NAMES.includes(name)) throw { message: `Unknown tool '${name}'` };
-    result = await agentTool(name, args, editorConfig());
+    if (!tools.some(t => t.name === name)) throw { message: `Unknown tool '${name}'` };
+    if (!open && (name === 'apply_changes' || (name === 'get_config' && !args.target))) {
+      throw { message: 'No config is open in the editor. The user can select a pedal, load a file or click New Config….' };
+    }
+    if (name === 'restart_pedal' && !(await confirmRestart())) throw { message: 'The user declined the restart.' };
+    result = await agentTool(name, args, open ? editorConfig() : {});
   } catch (e) {
     const message = (e as { message?: string })?.message ?? String(e);
     return { content: message, isError: true, applied: false };
+  }
+  if (name === 'list_devices') {
+    result.open_config = open && { kind: open.kind, name: workingOnLabel(open), unsaved_edits: get(isDirty) };
   }
 
   let applied = false;
@@ -96,8 +109,20 @@ export function createClient(apiKey: string): Anthropic {
 export interface TurnEvents {
   /** Streamed assistant text. */
   onText: (delta: string) => void;
+  /** A tool is about to run. */
+  onToolStart: (name: string, input: unknown) => void;
   /** A tool ran. */
   onTool: (name: string, outcome: ToolOutcome) => void;
+  /** Ask the user before restarting the pedal. */
+  confirmRestart: () => Promise<boolean>;
+}
+
+/** Stop takes effect at once, even while a tool is listening to the pedal. */
+function untilAborted<T>(work: Promise<T>, signal?: AbortSignal): Promise<T> {
+  return new Promise((resolve, reject) => {
+    signal?.addEventListener('abort', () => reject(new Anthropic.APIUserAbortError()), { once: true });
+    work.then(resolve, reject);
+  });
 }
 
 /**
@@ -143,7 +168,8 @@ export async function sendTurn(
 
     const results: Anthropic.ToolResultBlockParam[] = [];
     for (const call of calls) {
-      const outcome = await runEditorTool(call.name, call.input);
+      events.onToolStart(call.name, call.input);
+      const outcome = await untilAborted(runEditorTool(call.name, call.input, events.confirmRestart), signal);
       events.onTool(call.name, outcome);
       results.push({
         type: 'tool_result',

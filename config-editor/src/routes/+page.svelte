@@ -21,6 +21,7 @@
   } from '$lib/workingOn';
   import DeviceTypePicker from '$lib/components/DeviceTypePicker.svelte';
   import ConfigForm from '$lib/components/ConfigForm.svelte';
+  import AgentChat from '$lib/components/AgentChat.svelte';
   import DeviceSection from '$lib/components/DeviceSection.svelte';
   import PageBar from '$lib/components/PageBar.svelte';
   import PageSettingsSection from '$lib/components/PageSettingsSection.svelte';
@@ -32,12 +33,14 @@
 import PageControlSection from '$lib/components/PageControlSection.svelte';
   import FirmwareInstaller from '$lib/components/FirmwareInstaller.svelte';
   import ReflashCircuitPython from '$lib/components/ReflashCircuitPython.svelte';
+  import { ASSISTANT_ENABLED } from '$lib/features';
   import { loadConfig, validate, normalizeConfig, markSaved, isDirty, config, currentPage } from '$lib/formStore';
   import { validateAllPages } from '$lib/validation';
   import { checkForUpdate, installUpdate } from '$lib/api';
   import type { UpdateInfo } from '$lib/types';
 
   let appVersion = $state('');
+  let showAssistant = $state(false);
 
   // RPI-RP2 (RP2040 ROM bootloader) detection state. Polled at app level so
   // the reflash affordance only surfaces when the user has actually staged
@@ -568,7 +571,7 @@ import PageControlSection from '$lib/components/PageControlSection.svelte';
 
 </script>
 
-<main>
+<main class:with-assistant={showAssistant}>
   <header>
     <div class="title-group">
       <h1>MIDI Captain MAX Config Editor</h1>
@@ -610,6 +613,16 @@ import PageControlSection from '$lib/components/PageControlSection.svelte';
         </select>
       {/if}
     </div>
+    {#if ASSISTANT_ENABLED}
+      <button
+        class="secondary"
+        onclick={() => (showAssistant = !showAssistant)}
+        aria-pressed={showAssistant}
+        title="Describe a change or a problem in plain language"
+      >
+        Assistant
+      </button>
+    {/if}
   </header>
 
   {#if update && !updateDismissed}
@@ -797,6 +810,12 @@ import PageControlSection from '$lib/components/PageControlSection.svelte';
     </div>
   </footer>
 
+  <!-- Here, not in ConfigForm: it must work with nothing open ("my pedal doesn't
+       show up"), and a config load must not throw the conversation away. -->
+  {#if ASSISTANT_ENABLED && showAssistant}
+    <AgentChat onClose={() => (showAssistant = false)} />
+  {/if}
+
   {#if picker}
     <DeviceTypePicker
       title={picker.title}
@@ -856,12 +875,22 @@ import PageControlSection from '$lib/components/PageControlSection.svelte';
     display: flex;
     flex-direction: column;
     height: 100vh;
+    --assistant-width: 380px;
+  }
+
+  /* The Assistant panel sits beside the form, so Save stays reachable. In a
+     narrow window there's no room, and it covers the form instead. */
+  @media (min-width: 1000px) {
+    main.with-assistant {
+      padding-right: var(--assistant-width);
+    }
   }
   
   header {
     display: flex;
     justify-content: space-between;
     align-items: center;
+    gap: 12px;
     padding: 12px 20px;
     background: var(--bg-secondary);
     border-bottom: 1px solid var(--border-color);

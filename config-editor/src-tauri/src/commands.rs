@@ -1,6 +1,7 @@
 //! Tauri commands for config file operations
 
 use crate::config::{migrate_to_pages, MidiCaptainConfig};
+use serialport::SerialPort;
 use std::fs::{self, OpenOptions};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
@@ -366,7 +367,7 @@ fn read_device_uid(path: &Path) -> Option<String> {
 /// On macOS each USB serial device appears as both `/dev/cu.*` and
 /// `/dev/tty.*`; keep `cu.*` (call-up port, doesn't block on carrier detect).
 /// Windows and Linux port names never contain `/tty.`.
-fn adafruit_ports() -> Result<Vec<(String, Option<String>)>, ConfigError> {
+pub(crate) fn adafruit_ports() -> Result<Vec<(String, Option<String>)>, ConfigError> {
     let ports = serialport::available_ports().map_err(|e| ConfigError {
         message: format!("Failed to enumerate serial ports: {}", e),
         details: None,
@@ -430,15 +431,31 @@ fn find_device_serial_port(device_path: &Path) -> Result<String, ConfigError> {
     pick_device_port(&adafruit_ports()?, read_device_uid(device_path).as_deref())
 }
 
-fn open_device_serial(path: &Path) -> Result<Box<dyn serialport::SerialPort>, ConfigError> {
-    let serial_port = find_device_serial_port(path)?;
-    serialport::new(&serial_port, 115200)
+/// Open a CircuitPython console.
+///
+/// DTR must be on: CircuitPython treats the console as connected only then, and
+/// neither prints to it nor reads from it otherwise (only Ctrl-C gets through).
+/// macOS and Linux raise DTR on open; the `serialport` crate leaves it off on
+/// Windows, where a restart sent Ctrl-C and the Ctrl-D was never read (#141, #181).
+fn open_console(port_name: &str) -> Result<Box<dyn SerialPort>, ConfigError> {
+    serialport::new(port_name, 115200)
         .timeout(Duration::from_secs(2))
+        .dtr_on_open(true)
         .open()
         .map_err(|e| ConfigError {
-            message: format!("Failed to open serial port {}: {}", serial_port, e),
+            message: format!("Failed to open serial port {}: {}", port_name, e),
             details: None,
         })
+}
+
+pub(crate) fn open_device_serial(path: &Path) -> Result<Box<dyn SerialPort>, ConfigError> {
+    open_console(&find_device_serial_port(path)?)
+}
+
+/// The console of the only connected pedal, for one with no drive to identify
+/// it by: performance mode hides the drive, not the serial port.
+pub(crate) fn open_only_device_serial() -> Result<Box<dyn SerialPort>, ConfigError> {
+    open_console(&pick_device_port(&adafruit_ports()?, None)?)
 }
 
 /// Halt the running `code.py` and disable CircuitPython's auto-reload watcher
@@ -500,11 +517,14 @@ pub(crate) fn halt_and_disable_autoreload(path: &Path) -> Result<(), ConfigError
     Ok(())
 }
 
+/// Most console text `read_until` keeps, and so returns.
+const CONSOLE_TAIL: usize = 16 * 1024;
+
 /// Read until one of `markers` shows up in the incoming text, or `timeout`
-/// elapses. Returns whether a marker was seen. Read errors other than a
-/// timeout or an interrupt end the wait — the device is gone or the port
-/// died, and the caller's next write will surface that.
-fn read_until<R: Read + ?Sized>(src: &mut R, markers: &[&str], timeout: Duration) -> bool {
+/// elapses, and return the text (its last `CONSOLE_TAIL` bytes, at least).
+/// Read errors other than a timeout or an interrupt end the wait: the device
+/// is gone or the port died, and the caller's next write will surface that.
+pub(crate) fn read_until<R: Read + ?Sized>(src: &mut R, markers: &[&str], timeout: Duration) -> String {
     let deadline = std::time::Instant::now() + timeout;
     let mut seen = String::new();
     let mut buf = [0u8; 256];
@@ -515,18 +535,18 @@ fn read_until<R: Read + ?Sized>(src: &mut R, markers: &[&str], timeout: Duration
             Ok(n) => {
                 seen.push_str(&String::from_utf8_lossy(&buf[..n]));
                 if markers.iter().any(|m| seen.contains(m)) {
-                    return true;
+                    break;
                 }
                 // code.py can print a lot (tracebacks, MIDI logging). Keep only
                 // a tail; markers are short, and dropping from the front can't
                 // split one that is still arriving.
-                if seen.len() > 4096 {
+                if seen.len() > 2 * CONSOLE_TAIL {
                     // `seen` holds decoded text, not bytes: boot output
                     // includes button labels, and a read that splits a
                     // multi-byte sequence leaves a 3-byte U+FFFD. Draining
                     // on a non-boundary index panics, so walk forward to
                     // the next one.
-                    let mut cut = seen.len() - 1024;
+                    let mut cut = seen.len() - CONSOLE_TAIL;
                     while !seen.is_char_boundary(cut) {
                         cut += 1;
                     }
@@ -539,10 +559,10 @@ fn read_until<R: Read + ?Sized>(src: &mut R, markers: &[&str], timeout: Duration
             Err(e)
                 if e.kind() == std::io::ErrorKind::TimedOut
                     || e.kind() == std::io::ErrorKind::Interrupted => {}
-            Err(_) => return false,
+            Err(_) => break,
         }
     }
-    false
+    seen
 }
 
 /// Soft-reboot a CircuitPython device by sending Ctrl-C + Ctrl-D over serial.
@@ -565,8 +585,9 @@ fn read_until<R: Read + ?Sized>(src: &mut R, markers: &[&str], timeout: Duration
 ///
 /// Each falls through on timeout — a device that answers nothing still gets
 /// the bytes, and the port is held open far longer than the old sleeps.
-pub(crate) fn soft_reboot_via_serial(path: &Path) -> Result<(), ConfigError> {
-    let mut port = open_device_serial(path)?;
+///
+/// Returns what the device printed from the Ctrl-D on.
+pub(crate) fn soft_reboot(port: &mut dyn SerialPort) -> Result<String, ConfigError> {
     // Poll in short reads so the waits below track the device instead of
     // blocking for the port's whole 2 s read timeout.
     let _ = port.set_timeout(Duration::from_millis(100));
@@ -581,7 +602,7 @@ pub(crate) fn soft_reboot_via_serial(path: &Path) -> Result<(), ConfigError> {
     // there the Ctrl-C is consumed as the "press any key" keypress and drops
     // it into the REPL, which Ctrl-D reboots just the same.
     read_until(
-        &mut *port,
+        port,
         &["Press any key", "Code done running", ">>>"],
         Duration::from_secs(5),
     );
@@ -598,13 +619,11 @@ pub(crate) fn soft_reboot_via_serial(path: &Path) -> Result<(), ConfigError> {
     })?;
 
     // Hold the port open until CircuitPython says the reload is under way.
-    read_until(
-        &mut *port,
-        &["soft reboot", "code.py output:"],
-        Duration::from_secs(5),
-    );
+    Ok(read_until(port, &["soft reboot", "code.py output:"], Duration::from_secs(5)))
+}
 
-    Ok(())
+pub(crate) fn soft_reboot_via_serial(path: &Path) -> Result<(), ConfigError> {
+    soft_reboot(&mut *open_device_serial(path)?).map(|_| ())
 }
 
 /// Soft-reboot a CircuitPython device by sending Ctrl-C + Ctrl-D over serial.
@@ -975,13 +994,14 @@ mod tests {
         let mut r = ChunkedReader {
             chunks: vec!["Code done running.\r\n", "\r\nPress any ", "key to enter the REPL.\r\n"],
         };
-        assert!(read_until(&mut r, &["Press any key"], Duration::from_secs(2)));
+        assert!(read_until(&mut r, &["Press any key"], Duration::from_secs(2)).contains("Press any key"));
     }
 
     #[test]
     fn read_until_gives_up_when_marker_never_arrives() {
         let mut r = ChunkedReader { chunks: vec!["[EXP1] Ch1 CC12=23\r\n"] };
-        assert!(!read_until(&mut r, &["soft reboot"], Duration::from_millis(200)));
+        let seen = read_until(&mut r, &["soft reboot"], Duration::from_millis(200));
+        assert_eq!(seen, "[EXP1] Ch1 CC12=23\r\n");
     }
 
     // A halted device answers Ctrl-C with the REPL prompt, not "Code done
@@ -995,7 +1015,8 @@ mod tests {
             &mut r,
             &["Press any key", "Code done running", ">>>"],
             Duration::from_secs(2)
-        ));
+        )
+        .ends_with(">>> "));
     }
 
     /// Emits `reps` copies of a multi-byte line, then the marker — a device
@@ -1030,13 +1051,15 @@ mod tests {
     fn read_until_trims_without_splitting_a_character() {
         let mut r = NoisyReader {
             // 84 three-byte chars = 252 bytes per read. The trim fires on the
-            // 17th (4284 bytes seen) and cuts at byte 3260 — mid-character.
+            // 131st (33012 bytes seen) and cuts at byte 16628 — mid-character.
             line: "\u{25b2}".repeat(84),
-            reps: 17,
+            reps: 131,
             tail: "\r\nsoft reboot\r\n",
             sent_tail: false,
         };
-        assert!(read_until(&mut r, &["soft reboot"], Duration::from_secs(2)));
+        let seen = read_until(&mut r, &["soft reboot"], Duration::from_secs(2));
+        assert!(seen.contains("soft reboot"));
+        assert!(seen.len() < CONSOLE_TAIL + 100, "{}", seen.len());
     }
 
     /// Reports one interrupted read, then the marker.
@@ -1061,6 +1084,6 @@ mod tests {
     #[test]
     fn read_until_resumes_after_interrupted_read() {
         let mut r = InterruptingReader { interrupted: false };
-        assert!(read_until(&mut r, &["soft reboot"], Duration::from_secs(2)));
+        assert!(read_until(&mut r, &["soft reboot"], Duration::from_secs(2)).contains("soft reboot"));
     }
 }

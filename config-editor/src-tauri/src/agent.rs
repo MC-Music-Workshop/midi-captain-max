@@ -5,19 +5,46 @@
 //! schemas live in `config-editor/agent/tools.json` and the instructions in
 //! `agent/prompt.md`, so both front ends hand the model the same thing.
 
-use crate::commands::{validate_config_json, validate_device_path, write_config_raw, ConfigError};
+use crate::commands::{
+    adafruit_ports, open_device_serial, open_only_device_serial, read_until, soft_reboot, validate_config_json,
+    validate_device_path, write_config_raw, ConfigError,
+};
 use crate::config::{migrate_to_pages, DeviceType};
 use crate::config_files::{read_config_file, write_config_file};
 use crate::device::{is_midi_captain_config, scan_devices};
-use crate::installer::detect_device_type;
+use crate::installer::{bundled_firmware_version, detect_device_type, read_device_cp_version, read_version_file};
+use crate::reflash::rpi_rp2_mount_path;
 use serde_json::{json, Map, Value};
+use serialport::SerialPort;
 use std::fs;
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 pub const TOOLS_JSON: &str = include_str!("../../agent/tools.json");
 pub const PROMPT: &str = include_str!("../../agent/prompt.md");
 const SCHEMA_JSON: &str = include_str!("../../../config.schema.json");
+
+/// The user guide, for `read_guide`: the same pages the docs site publishes.
+const GUIDE: &[(&str, &str)] = &[
+    ("configs", include_str!("../../../docs/user/configs.md")),
+    ("hid", include_str!("../../../docs/user/hid.md")),
+    ("inbound-midi", include_str!("../../../docs/user/inbound-midi.md")),
+    ("installation", include_str!("../../../docs/user/installation.md")),
+    ("keytimes", include_str!("../../../docs/user/keytimes.md")),
+    ("led-styles", include_str!("../../../docs/user/led-styles.md")),
+    ("midi-thru", include_str!("../../../docs/user/midi-thru.md")),
+    ("multiple-messages", include_str!("../../../docs/user/multiple-messages.md")),
+    ("page-control", include_str!("../../../docs/user/page-control.md")),
+    ("troubleshooting", include_str!("../../../docs/user/troubleshooting.md")),
+];
+
+/// `code.py` has finished starting, or stopped with an error.
+const BOOT_DONE: &[&str] = &["Running...", "Code done running"];
+
+/// How long the firmware prints received MIDI after an "r" (`RX_LOG_SECONDS` in
+/// `code.py`), so also the longest `watch_midi`.
+const RX_LOG_SECONDS: u64 = 30;
 
 /// Same cap as the editor's `PAGE_CAP` and `MidiCaptainConfig::validate`.
 const PAGE_CAP: usize = 20;
@@ -122,20 +149,93 @@ pub fn merge_changes(mut config: Value, pages: &[Value], globals: Option<&Map<St
     Ok(config)
 }
 
-/// Connected pedals with a mounted drive.
-pub fn list_devices() -> Value {
+/// What the pedal at `root` can tell us from its drive. `config_errors` is null
+/// when its config.json is valid.
+fn device_status(root: &Path) -> Value {
+    let config_path = root.join("config.json");
+    let config_errors = match read_config_file(&config_path).and_then(|s| Ok(serde_json::from_str::<Value>(&s)?)) {
+        Ok(config) => validate(&config)["errors"].take(),
+        Err(e) => json!([e.message]),
+    };
+    json!({
+        "path": root,
+        "model": detect_device_type(root),
+        "firmware": read_version_file(root),
+        "circuitpython": read_device_cp_version(root).map(|(major, minor, patch)| format!("{major}.{minor}.{patch}")),
+        "config_errors": config_errors,
+        "boot_out": fs::read_to_string(root.join("boot_out.txt")).ok(),
+    })
+}
+
+/// Everything about connected pedals that can be read without touching them.
+pub fn list_devices() -> Result<Value, ConfigError> {
     let devices: Vec<Value> = scan_devices()
         .into_iter()
         .map(|d| {
-            json!({
-                "name": d.name,
-                "path": d.path,
-                "has_config": d.has_config,
-                "model": detect_device_type(&d.path),
-            })
+            let mut status = device_status(&d.path);
+            status["name"] = json!(d.name);
+            status
         })
         .collect();
-    json!({ "devices": devices })
+    let without_drive = adafruit_ports()?.len().saturating_sub(devices.len());
+    Ok(json!({
+        "devices": devices,
+        "connected_without_drive": without_drive,
+        "bootloader_drive": rpi_rp2_mount_path(),
+    }))
+}
+
+pub fn read_guide(page: Option<&str>) -> Result<Value, ConfigError> {
+    GUIDE.iter().find(|(name, _)| Some(*name) == page).map(|(_, text)| json!(text)).ok_or_else(|| {
+        let names: Vec<&str> = GUIDE.iter().map(|(name, _)| *name).collect();
+        ConfigError::msg(format!("`page` must be one of: {}", names.join(", ")))
+    })
+}
+
+/// The console of the pedal at drive path `target`, or of the only connected
+/// one. A pedal in performance mode has no drive but still has a console.
+fn open_pedal(target: Option<&str>) -> Result<Box<dyn SerialPort>, ConfigError> {
+    if let Some(target) = target {
+        validate_device_path(target)?;
+        return open_device_serial(Path::new(target));
+    }
+    match scan_devices().as_slice() {
+        [] => open_only_device_serial(),
+        [device] => open_device_serial(&device.path),
+        _ => Err(ConfigError::msg("More than one pedal is connected. Pass `target`: a path from list_devices.")),
+    }
+}
+
+/// Console text as lines: no blanks, and at most the last 200.
+fn console_lines(text: &str) -> Vec<&str> {
+    let lines: Vec<&str> = text.lines().map(str::trim_end).filter(|l| !l.is_empty()).collect();
+    lines[lines.len().saturating_sub(200)..].to_vec()
+}
+
+/// What the pedal prints for `seconds`: one line per message sent, and per
+/// message received on firmware that answers the "r" (`poll_console` in `code.py`).
+fn watch_midi<P: Read + Write + ?Sized>(port: &mut P, seconds: Option<u64>) -> Result<Value, ConfigError> {
+    let seconds = seconds.unwrap_or(10).clamp(1, RX_LOG_SECONDS);
+    port.write_all(b"r")?;
+    let text = read_until(port, &[], Duration::from_secs(seconds));
+    let (acks, lines): (Vec<&str>, Vec<&str>) = console_lines(&text).into_iter().partition(|l| l.starts_with("[RX LOG]"));
+    Ok(json!({
+        "seconds": seconds,
+        "shows_received_midi": !acks.is_empty(),
+        "lines": lines,
+    }))
+}
+
+/// Restart the firmware and return what it printed while starting. `started` is
+/// false when it stopped with an error or never got as far as its main loop.
+fn restart_pedal(port: &mut dyn SerialPort) -> Result<Value, ConfigError> {
+    let text = soft_reboot(port)?;
+    // Drop what code.py printed on its way out: the Ctrl-C's own traceback.
+    let mut log = text[text.find("soft reboot").unwrap_or(0)..].to_string();
+    if !BOOT_DONE.iter().any(|m| log.contains(m)) {
+        log.push_str(&read_until(port, BOOT_DONE, Duration::from_secs(20)));
+    }
+    Ok(json!({ "started": log.contains(BOOT_DONE[0]), "lines": console_lines(&log) }))
 }
 
 struct Target {
@@ -273,7 +373,10 @@ fn config_arg(args: &Map<String, Value>) -> Result<&Value, ConfigError> {
 pub fn call_tool(name: &str, args: &Map<String, Value>) -> Result<Value, ConfigError> {
     let target = args.get("target").and_then(Value::as_str);
     match name {
-        "list_devices" => Ok(list_devices()),
+        "list_devices" => list_devices(),
+        "read_guide" => read_guide(args.get("page").and_then(Value::as_str)),
+        "watch_midi" => watch_midi(&mut *open_pedal(target)?, args.get("seconds").and_then(Value::as_u64)),
+        "restart_pedal" => restart_pedal(&mut *open_pedal(target)?),
         "get_schema" => get_schema(args.get("definition").and_then(Value::as_str)),
         "get_config" => get_config(target),
         "validate" => Ok(validate(config_arg(args)?)),
@@ -286,18 +389,22 @@ pub fn call_tool(name: &str, args: &Map<String, Value>) -> Result<Value, ConfigE
 }
 
 /// The same tools inside the Config Editor, where the config is the open form
-/// (`config`) rather than a file: `target` is ignored and nothing is written.
-/// A valid `apply_changes` returns the merged config as `config` for the editor
-/// to load as unsaved edits.
+/// (`config`) rather than a file, and nothing is written. A valid `apply_changes`
+/// returns the merged config as `config` for the editor to load as unsaved edits.
+/// `get_config` with a `target` reads what is saved on that pedal, not a host file.
 pub fn call_editor_tool(name: &str, args: &Map<String, Value>, config: Value) -> Result<Value, ConfigError> {
+    if let Some(target) = args.get("target").and_then(Value::as_str) {
+        if name == "get_config" {
+            validate_device_path(target)?;
+            return get_config(Some(target));
+        }
+    }
     match name {
-        "get_schema" => get_schema(args.get("definition").and_then(Value::as_str)),
         "get_config" => {
             let mut result = summarize(&config);
             result["config"] = config;
             Ok(result)
         }
-        "validate" => Ok(validate(config_arg(args)?)),
         "apply_changes" => {
             let (pages, globals) = changes(args);
             let merged = merge_changes(config, pages, globals)?;
@@ -307,13 +414,28 @@ pub fn call_editor_tool(name: &str, args: &Map<String, Value>, config: Value) ->
             }
             Ok(result)
         }
-        _ => Err(ConfigError::msg(format!("Unknown tool '{name}'"))),
+        _ => call_tool(name, args),
     }
 }
 
+/// `spawn_blocking`: `watch_midi` and `restart_pedal` wait on the pedal for up
+/// to 30 s, and a sync command would freeze the window for that long.
 #[tauri::command]
-pub fn agent_tool(name: String, args: Map<String, Value>, config: Value) -> Result<Value, ConfigError> {
-    call_editor_tool(&name, &args, config)
+pub async fn agent_tool(
+    app: tauri::AppHandle,
+    name: String,
+    args: Map<String, Value>,
+    config: Value,
+) -> Result<Value, ConfigError> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut result = call_editor_tool(&name, &args, config)?;
+        if name == "list_devices" {
+            result["bundled_firmware"] = json!(bundled_firmware_version(&app)?);
+        }
+        Ok(result)
+    })
+    .await
+    .map_err(|e| ConfigError::msg(e.to_string()))?
 }
 
 #[cfg(test)]
@@ -334,12 +456,123 @@ mod tests {
     fn tool_definitions_match_the_dispatcher() {
         let tools: Vec<Value> = serde_json::from_str(TOOLS_JSON).unwrap();
         let names: Vec<&str> = tools.iter().map(|t| t["name"].as_str().unwrap()).collect();
-        assert_eq!(names, ["list_devices", "get_schema", "get_config", "validate", "apply_changes"]);
+        assert_eq!(names, [
+            "list_devices", "watch_midi", "restart_pedal", "read_guide", "get_schema", "get_config", "validate", "apply_changes",
+        ]);
         for tool in &tools {
             assert!(tool["description"].is_string() && tool["input_schema"]["type"] == "object", "{tool}");
         }
         let err = call_tool("nope", &Map::new()).unwrap_err();
         assert!(err.message.contains("Unknown tool"));
+    }
+
+    /// A page missing from `GUIDE` or from the tool's `enum` can't be read by the model.
+    #[test]
+    fn read_guide_offers_every_user_guide_page() {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/user");
+        let mut pages: Vec<String> = fs::read_dir(dir)
+            .unwrap()
+            .flatten()
+            .filter_map(|e| e.file_name().to_str()?.strip_suffix(".md").map(str::to_string))
+            .filter(|name| name != "index" && name != "assistant")
+            .collect();
+        pages.sort();
+        assert_eq!(GUIDE.iter().map(|(name, _)| *name).collect::<Vec<_>>(), pages);
+
+        let tools: Vec<Value> = serde_json::from_str(TOOLS_JSON).unwrap();
+        let tool = tools.iter().find(|t| t["name"] == "read_guide").unwrap();
+        assert_eq!(tool["input_schema"]["properties"]["page"]["enum"], json!(pages));
+
+        assert!(read_guide(Some("troubleshooting")).unwrap().as_str().unwrap().starts_with("# Troubleshooting"));
+        assert!(read_guide(None).unwrap_err().message.contains("midi-thru"));
+    }
+
+    #[test]
+    fn device_status_reports_versions_boot_log_and_config_errors() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        fs::write(root.join("config.json"), nano4().to_string()).unwrap();
+        fs::write(root.join("VERSION.txt"), "v1.18.1\n").unwrap();
+        fs::write(root.join("boot_out.txt"), "Adafruit CircuitPython 7.3.1 on 2022-06-22; Raspberry Pi Pico\n").unwrap();
+        let status = device_status(root);
+        assert_eq!(status["model"], "nano4");
+        assert_eq!(status["firmware"], "v1.18.1");
+        assert_eq!(status["circuitpython"], "7.3.1");
+        assert_eq!(status["config_errors"], Value::Null);
+        assert!(status["boot_out"].as_str().unwrap().contains("7.3.1"));
+
+        fs::write(root.join("config.json"), "{ not json").unwrap();
+        fs::remove_file(root.join("VERSION.txt")).unwrap();
+        let status = device_status(root);
+        assert_eq!(status["firmware"], Value::Null);
+        assert_eq!(status["config_errors"].as_array().unwrap().len(), 1, "{status}");
+    }
+
+    /// A pseudo-terminal with a scripted pedal on the far end: each `(expect, reply)`
+    /// waits for the byte, then prints the reply.
+    #[cfg(unix)]
+    fn fake_pedal(script: Vec<(u8, &'static str)>) -> (serialport::TTYPort, std::thread::JoinHandle<serialport::TTYPort>) {
+        let (mut pedal, mut host) = serialport::TTYPort::pair().unwrap();
+        pedal.set_timeout(Duration::from_secs(5)).unwrap();
+        host.set_timeout(Duration::from_millis(50)).unwrap();
+        let run = std::thread::spawn(move || {
+            for (expect, reply) in script {
+                let mut byte = [0u8; 1];
+                pedal.read_exact(&mut byte).unwrap();
+                assert_eq!(byte[0], expect);
+                pedal.write_all(reply.as_bytes()).unwrap();
+            }
+            pedal // keep the port open until the test is done with it
+        });
+        (host, run)
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn watch_midi_returns_the_lines_and_whether_received_midi_is_shown() {
+        let (mut host, run) = fake_pedal(vec![(
+            b'r',
+            "[RX LOG] on for 30 s\r\n[MIDI TX] Ch1 CC20=127 (switch 1, toggle)\r\n\r\n[MIDI RX USB] Ch1 CC20=0\r\n",
+        )]);
+        let result = watch_midi(&mut host, Some(1)).unwrap();
+        assert_eq!(result["shows_received_midi"], true);
+        assert_eq!(result["lines"], json!(["[MIDI TX] Ch1 CC20=127 (switch 1, toggle)", "[MIDI RX USB] Ch1 CC20=0"]));
+        run.join().unwrap();
+
+        // Firmware from before poll_console() ignores the "r".
+        let (mut host, run) = fake_pedal(vec![(b'r', "[MIDI TX] Ch1 PC5 (switch 2)\r\n")]);
+        assert_eq!(watch_midi(&mut host, Some(1)).unwrap()["shows_received_midi"], false);
+        run.join().unwrap();
+    }
+
+    #[cfg(unix)]
+    const STOPPING: &str = "Traceback (most recent call last):\r\nKeyboardInterrupt: \r\n\r\nCode done running.\r\n\r\nPress any key to enter the REPL. Use CTRL-D to reload.\r\n";
+
+    #[test]
+    #[cfg(unix)]
+    fn restart_pedal_returns_the_startup_log_only() {
+        let (mut host, run) = fake_pedal(vec![
+            (3, STOPPING),
+            (4, "\r\nsoft reboot\r\n\r\ncode.py output:\r\n[CONFIG WARN] active_page 9 out of range; using page 0\r\n\r\nRunning...\r\n"),
+        ]);
+        let result = restart_pedal(&mut host).unwrap();
+        assert_eq!(result["started"], true, "{result}");
+        let lines = result["lines"].to_string();
+        assert!(lines.contains("CONFIG WARN") && !lines.contains("KeyboardInterrupt"), "{lines}");
+        run.join().unwrap();
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn restart_pedal_reports_firmware_that_stops_while_starting() {
+        let (mut host, run) = fake_pedal(vec![
+            (3, STOPPING),
+            (4, "\r\nsoft reboot\r\n\r\ncode.py output:\r\nTraceback (most recent call last):\r\nMemoryError: memory allocation failed\r\n\r\nCode done running.\r\n"),
+        ]);
+        let result = restart_pedal(&mut host).unwrap();
+        assert_eq!(result["started"], false);
+        assert!(result["lines"].to_string().contains("MemoryError"), "{result}");
+        run.join().unwrap();
     }
 
     #[test]
@@ -383,6 +616,9 @@ mod tests {
         let read = call_editor_tool("get_config", &Map::new(), nano4()).unwrap();
         assert_eq!(read["buttons_per_page"], 4);
         assert_eq!(read["config"], nano4());
+        // `target` is for a pedal's saved config; the editor's assistant can't read other files.
+        let args = json!({ "target": concat!(env!("CARGO_MANIFEST_DIR"), "/tauri.conf.json") });
+        assert!(call_editor_tool("get_config", args.as_object().unwrap(), nano4()).is_err());
 
         let mut short = page("X");
         short["buttons"].as_array_mut().unwrap().pop();

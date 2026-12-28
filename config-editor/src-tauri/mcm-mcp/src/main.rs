@@ -99,8 +99,9 @@ mod tests {
 
     #[test]
     fn every_tool_definition_becomes_an_mcp_tool() {
+        let definitions: Vec<Value> = serde_json::from_str(agent::TOOLS_JSON).unwrap();
         let names: Vec<String> = tools().into_iter().map(|t| t.name.to_string()).collect();
-        assert_eq!(names, ["list_devices", "get_schema", "get_config", "validate", "apply_changes"]);
+        assert_eq!(names, definitions.iter().map(|d| d["name"].as_str().unwrap()).collect::<Vec<_>>());
     }
 
     #[test]

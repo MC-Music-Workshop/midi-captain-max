@@ -26,6 +26,7 @@ import board
 import neopixel
 import time
 import digitalio
+import usb_cdc
 import usb_midi
 import busio
 import rotaryio
@@ -1338,10 +1339,31 @@ def _process_midi_msg(msg, source="USB"):
 
 MIDI_RX_BATCH = 32  # max messages drained per port per main-loop pass
 # Per-message RX prints cost several ms each over USB CDC, which caps how many
-# messages per second the pedal can absorb. Flip on for debugging only.
+# messages per second the pedal can absorb. Off until poll_console() turns them on.
 MIDI_RX_LOG = False
+RX_LOG_SECONDS = 30
+_rx_log_until = 0.0
 _rx_count = 0     # dev_mode-only throughput stats, reported once a second
 _rx_busy_ns = 0
+
+
+def poll_console():
+    """An "r" on the serial console prints received MIDI for RX_LOG_SECONDS.
+
+    The Config Editor's Assistant sends it to see what reaches the pedal (#230).
+    It turns itself off, so a closed editor can't leave the prints on. Reads
+    usb_cdc.console, not sys.stdin: stdin decodes UTF-8, and one stray high byte
+    would block the main loop waiting for the rest of the character.
+    """
+    global MIDI_RX_LOG, _rx_log_until
+    console = usb_cdc.console
+    if console is not None and console.in_waiting:
+        if console.read(1) == b"r":
+            MIDI_RX_LOG = True
+            _rx_log_until = time.monotonic() + RX_LOG_SECONDS
+            print(f"[RX LOG] on for {RX_LOG_SECONDS} s")
+    elif MIDI_RX_LOG and time.monotonic() > _rx_log_until:
+        MIDI_RX_LOG = False
 
 
 def handle_midi():
@@ -1977,6 +1999,7 @@ if DEV_MODE:
 # =============================================================================
 
 while True:
+    poll_console()
     handle_midi()
     handle_switches()
     flush_cc_step_updates()

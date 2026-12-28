@@ -1,10 +1,8 @@
 # CircuitPython libraries for Wokwi simulation
 # Wokwi auto-downloads these from the Adafruit CircuitPython Bundle
 adafruit_bitmap_font
-adafruit_debouncer
 adafruit_display_text
 adafruit_midi
 adafruit_pixelbuf
 adafruit_st7789
-adafruit_ticks
 neopixel

@@ -166,11 +166,6 @@ class ButtonState:
             Current keytime position (1 to keytimes)
         """
         return self.current_keytime
-    
-    def reset_keytime(self):
-        """Reset keytime cycle back to position 1."""
-        self.current_keytime = 1
-        self._state = False
 
 
 class PressTracker:
@@ -242,10 +237,6 @@ class PressCycle:
         """Advance index by 1, wrapping at length. No-op when length <= 0."""
         if self.length > 0:
             self.index = (self.index + 1) % self.length
-
-    def reset(self):
-        """Reset index to 0 (e.g. on power cycle or config reload)."""
-        self.index = 0
 
     def sync_to(self, entry):
         """Host-driven RX sync: `entry` is now the current one, so the next press

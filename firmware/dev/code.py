@@ -50,7 +50,7 @@ from adafruit_midi.midi_continue import Continue
 from adafruit_midi.mtc_quarter_frame import MtcQuarterFrame
 
 # Import core modules (testable logic)
-from core.colors import COLORS, get_color, dim_color, rgb_to_hex, get_off_color, compute_keytimes_led_color, resolve_keytimes_render_color
+from core.colors import get_color, get_off_color
 from core.config import (
     load_config as _load_config_from_file,
     validate_config,
@@ -245,8 +245,6 @@ else:
 HAS_TFT = TFT_DC_PIN is not None
 HAS_SEG_DISPLAY = SEG_DISPLAY_TX_PIN is not None
 
-DEVICE_TYPE = DETECTED_DEVICE  # For compatibility
-
 # =============================================================================
 # Version
 # =============================================================================
@@ -262,11 +260,6 @@ def _read_version():
 
 VERSION = _read_version()
 print(f"Version: {VERSION}")
-
-# =============================================================================
-# Color Palette - imported from core/colors.py
-# =============================================================================
-# COLORS, get_color, dim_color, rgb_to_hex, get_off_color imported at top
 
 # =============================================================================
 # Configuration
@@ -444,8 +437,8 @@ if HAS_TFT:
 
     # Load fonts based on config
     BUTTON_FONT, BUTTON_FONT_HEIGHT = load_font(button_text_size)
-    STATUS_FONT, STATUS_FONT_HEIGHT = load_font(status_text_size)
-    EXPRESSION_FONT, EXPRESSION_FONT_HEIGHT = load_font(expression_text_size)
+    STATUS_FONT, _ = load_font(status_text_size)
+    EXPRESSION_FONT, _ = load_font(expression_text_size)
     preload_glyphs((BUTTON_FONT, STATUS_FONT, EXPRESSION_FONT), _config_glyphs(config))
 
 # =============================================================================
@@ -505,10 +498,6 @@ else:
     exp1 = exp2 = battery = None
     exp1_min = exp1_max = exp1_last = 0
     exp2_min = exp2_max = exp2_last = 0
-
-# Battery voltage low-pass filter
-vbat_filtered = 0.0
-vbat_alpha = 0.01
 
 # =============================================================================
 # MIDI Setup
@@ -790,14 +779,7 @@ def _extract_last_number(text):
     return found
 
 
-if HAS_TFT and HAS_SEG_DISPLAY:
-    # Both displays (shouldn't happen in practice, but handle it)
-    def update_status(text, number=None):
-        status_label.text = text
-        n = number if number is not None else _extract_last_number(text)
-        if n is not None:
-            _seg_display_number(n)
-elif HAS_TFT:
+if HAS_TFT:
     def update_status(text, number=None):
         status_label.text = text
 elif HAS_SEG_DISPLAY:

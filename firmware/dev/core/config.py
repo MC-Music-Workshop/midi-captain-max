@@ -4,18 +4,13 @@ Configuration loading and validation for MIDI Captain firmware.
 Handles JSON config file parsing with fallback defaults.
 """
 
-try:
-    import json
-except ImportError:
-    # CircuitPython has json built-in, but just in case
-    json = None
+import json
 
 VALID_TYPES = ("cc", "note", "pc", "pc_inc", "pc_dec", "cc_inc", "cc_dec", "hid", "page_inc", "page_dec", "page_jump")
 # cc_inc/cc_dec (#11): step a shared CC value. Value math lives in core/cc_step.py.
 CC_STEP_TYPES = ("cc_inc", "cc_dec")
 CC_SLOTS_MIN = 2
 CC_SLOTS_MAX = 16
-VALID_MODES = ("toggle", "momentary", "flash", "select", "keytimes")
 STATE_OVERRIDE_FIELDS = ("cc", "cc_on", "cc_off", "note", "velocity_on", "velocity_off", "program", "pc_step", "color", "label", "hid_action", "hid_key", "hid_modifier", "hid_delay_ms")
 
 # Default and global-clamping bounds for long-press threshold (used by mode: "keytimes").
@@ -26,7 +21,7 @@ LONG_PRESS_THRESHOLD_MAX_MS = 5000
 # Valid colors for keytimes-mode cycle entries (button palette plus "off" for explicit LED-dark).
 _CYCLE_ENTRY_COLORS = ("red", "green", "blue", "yellow", "cyan", "magenta", "orange", "purple", "white", "off")
 
-# LedStyle animation step bounds (led_on / led_off / keytimes entry led). Mirrors core/led_style.py.
+# LedStyle animation step bounds (led_on / led_off / keytimes entry led). The default mirrors core/led_style.py.
 LED_SPEED_MS_DEFAULT = 250
 LED_SPEED_MS_MIN = 50
 LED_SPEED_MS_MAX = 5000
@@ -48,9 +43,6 @@ def load_config(config_path="/config.json", button_count=10):
     Returns:
         Configuration dict with a 'pages' array and optional device-wide keys
     """
-    if json is None:
-        return to_pages(_default_config(button_count))
-
     try:
         with open(config_path, "r") as f:
             cfg = json.load(f)
@@ -875,40 +867,6 @@ def get_button_state_config(btn_config, keytime_index):
                 result[field] = state[field]
 
     return result
-
-
-def get_encoder_config(cfg):
-    """Extract encoder configuration with defaults.
-    
-    Args:
-        cfg: Full config dict
-        
-    Returns:
-        Encoder config dict
-    """
-    enc = get_active_page(cfg).get("encoder", {})
-    push = enc.get("push", {})
-    global_channel = cfg.get("global_channel", 0)
-    
-    return {
-        "enabled": enc.get("enabled", True),
-        "cc": enc.get("cc", 11),
-        "label": enc.get("label", "ENC"),
-        "min": enc.get("min", 0),
-        "max": enc.get("max", 127),
-        "initial": enc.get("initial", 64),
-        "steps": enc.get("steps", None),
-        "channel": enc.get("channel", global_channel),
-        "push": {
-            "enabled": push.get("enabled", True),
-            "cc": push.get("cc", 14),
-            "label": push.get("label", "PUSH"),
-            "mode": push.get("mode", "momentary"),
-            "channel": push.get("channel", global_channel),
-            "cc_on": push.get("cc_on", 127),
-            "cc_off": push.get("cc_off", 0),
-        },
-    }
 
 
 def get_display_config(cfg):

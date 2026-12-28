@@ -17,11 +17,7 @@ from core.colors import (
     get_off_color,
 )
 
-ANIMATIONS = ("solid", "flash", "spin", "spin_ccw")
 SPEED_MS_DEFAULT = 250
-SPEED_MS_MIN = 50
-SPEED_MS_MAX = 5000
-PIXELS_PER_SWITCH = 3
 
 _OFF = COLORS["off"]
 

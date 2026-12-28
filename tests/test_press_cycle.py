@@ -48,17 +48,3 @@ class TestPressCycleAdvancement:
         cycle = PressCycle(length=0)
         cycle.advance()
         assert cycle.index == 0
-
-
-class TestPressCycleReset:
-    def test_reset_from_zero(self):
-        cycle = PressCycle(length=3)
-        cycle.reset()
-        assert cycle.index == 0
-
-    def test_reset_from_middle(self):
-        cycle = PressCycle(length=3)
-        cycle.advance()
-        cycle.advance()
-        cycle.reset()
-        assert cycle.index == 0

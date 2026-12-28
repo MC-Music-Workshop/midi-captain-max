@@ -18,7 +18,6 @@ from core.config import (
     validate_button,
     validate_config,
     validate_encoder_push,
-    get_encoder_config,
     get_display_config,
     get_button_state_config,
     to_pages,
@@ -833,68 +832,7 @@ class TestValidateConfig:
 
 
 class TestEncoderConfig:
-    """Test get_encoder_config from core/config.py."""
-    
-    def test_defaults_when_missing(self):
-        """Returns sensible defaults when encoder not in config."""
-        enc = get_encoder_config({})
-        
-        assert enc["enabled"] == True
-        assert enc["cc"] == 11
-        assert enc["min"] == 0
-        assert enc["max"] == 127
-        assert enc["initial"] == 64
-        assert enc["push"]["cc"] == 14
-        assert enc["channel"] == 0  # Default channel
-        assert enc["push"]["channel"] == 0
-    
-    def test_overrides_defaults(self):
-        """Config values override defaults."""
-        enc = get_encoder_config({
-            "pages": [{"encoder": {
-                "cc": 55,
-                "steps": 5,
-                "push": {"cc": 77, "mode": "toggle"}
-            }}]
-        })
-        
-        assert enc["cc"] == 55
-        assert enc["steps"] == 5
-        assert enc["push"]["cc"] == 77
-        assert enc["push"]["mode"] == "toggle"
-    
-    def test_encoder_inherits_global_channel(self):
-        """Encoder inherits global channel when not specified."""
-        enc = get_encoder_config({"global_channel": 8})
-        assert enc["channel"] == 8
-        assert enc["push"]["channel"] == 8
-    
-    def test_encoder_channel_override(self):
-        """Encoder can override global channel."""
-        enc = get_encoder_config({
-            "global_channel": 5,
-            "pages": [{"encoder": {"channel": 12}}]
-        })
-        assert enc["channel"] == 12
-    
-    def test_encoder_push_cc_values(self):
-        """Encoder push can have custom cc_on and cc_off values."""
-        enc = get_encoder_config({
-            "pages": [{"encoder": {
-                "push": {
-                    "cc_on": 100,
-                    "cc_off": 20
-                }
-            }}]
-        })
-        assert enc["push"]["cc_on"] == 100
-        assert enc["push"]["cc_off"] == 20
-    
-    def test_encoder_push_cc_values_defaults(self):
-        """Encoder push defaults to cc_on=127 and cc_off=0."""
-        enc = get_encoder_config({"encoder": {"push": {}}})
-        assert enc["push"]["cc_on"] == 127
-        assert enc["push"]["cc_off"] == 0
+    """Encoder push validation in core/config.py."""
 
     def _push(self, push, page_channel=None):
         page = {"buttons": [], "encoder": {"enabled": True, "cc": 11, "label": "ENC"}}

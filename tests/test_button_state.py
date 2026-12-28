@@ -228,20 +228,6 @@ class TestButtonStateKeytimes:
         btn.on_press()
         assert btn.get_keytime() == 1
     
-    def test_reset_keytime(self):
-        """reset_keytime() returns to state 1."""
-        btn = ButtonState(cc=20, keytimes=5)
-        
-        # Advance to state 3
-        btn.on_press()
-        btn.on_press()
-        assert btn.get_keytime() == 3
-        
-        # Reset
-        btn.reset_keytime()
-        assert btn.get_keytime() == 1
-        assert btn.state == False
-    
     def test_keytimes_one_behaves_as_standard_toggle(self):
         """keytimes=1 maintains standard toggle behavior."""
         btn = ButtonState(cc=20, mode="toggle", keytimes=1)

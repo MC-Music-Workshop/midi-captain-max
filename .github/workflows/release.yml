@@ -38,7 +38,7 @@ jobs:
     name: Create Release
     needs: smoke-test
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 45  # includes waiting for CI: 11-18 min on slow days
     permissions:
       contents: write
       actions: write  # dispatch homebrew.yml (releases published by GITHUB_TOKEN fire no events)

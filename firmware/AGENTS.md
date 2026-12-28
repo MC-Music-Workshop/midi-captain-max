@@ -160,10 +160,9 @@ When adding a new device, update ALL of these (copy-paste between variants is th
 11. `config-editor/src/lib/components/ButtonsSection.svelte` — `DEVICE_BUTTON_NAMES`
 12. `tools/deploy.sh` — `VALID_DEVICES`, config scan loop, config selection, fallback deploy
 13. `tools/deploy.ps1` — `ValidateSet`, config scan, config selection (must stay at parity with `.sh`)
-14. `.github/workflows/ci.yml` — mpy-cross compilation loop
-15. `docs/hardware-reference.md` — full hardware section
-16. `AGENTS.md` (root) — device lists
-17. Rust + `device.rs` tests — deserialization and `is_midi_captain_config` tests
+14. `docs/hardware-reference.md` — full hardware section
+15. `AGENTS.md` (root) — device lists
+16. Rust + `device.rs` tests — deserialization and `is_midi_captain_config` tests
 
 **Tip:** `grep -r "duo2"` across the repo to catch any additional references.
 

@@ -235,22 +235,15 @@ jobs:
       - name: Compile .py to .mpy
         run: |
           cd firmware/dev
-          # Compile core/ and devices/ modules to .mpy bytecode.
+          # Compile every core/, devices/ and adafruit_hid module to .mpy bytecode.
           # This reduces file sizes ~30-50% and eliminates parse/compile
           # time on the device, improving both flash speed and boot time.
           # -O2 strips docstrings and assertions for smallest output.
-          for f in core/__init__.py core/button.py core/colors.py core/config.py core/hid.py; do
-            mpy-cross -O2 "$f" && rm "$f"
+          rm devices/__init__.py  # empty: no value as .mpy
+          for f in core/*.py devices/*.py lib/adafruit_hid/*.py; do
+            mpy-cross -O2 "$f"
+            rm "$f"
           done
-          for f in devices/std10.py devices/mini6.py devices/nano4.py devices/duo2.py devices/one1.py; do
-            mpy-cross -O2 "$f" && rm "$f"
-          done
-          # Compile adafruit_hid library (our own implementation shipped in lib/)
-          for f in lib/adafruit_hid/__init__.py lib/adafruit_hid/keyboard.py lib/adafruit_hid/keycode.py lib/adafruit_hid/mouse.py; do
-            mpy-cross -O2 "$f" && rm "$f"
-          done
-          # Remove empty __init__.py (no value as .mpy)
-          rm -f devices/__init__.py
           echo "Compiled .py → .mpy:"
           ls -la core/ devices/ lib/adafruit_hid/
 

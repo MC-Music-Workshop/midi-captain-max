@@ -66,8 +66,9 @@ Use this method if the deploy scripts aren't working for you.
 
 1. **Connect** your MIDI Captain via USB
 2. **Hold Button 1** (top-left footswitch) while powering on — this enables write access
-3. **Copy ALL files and folders** from this package to the device drive, replacing existing files
-4. **Safely eject** the drive from your computer, then unplug and replug the USB cable to restart the device
+3. **Delete the `core` folder** on the device drive, if there is one. The pedal would load old files left in it instead of the new ones
+4. **Copy ALL files and folders** from this package to the device drive, replacing existing files
+5. **Safely eject** the drive from your computer, then unplug and replug the USB cable to restart the device
 
 > **Important:** If you've already customized your `config.json` (button mappings, colors, etc.), **don't overwrite it** — skip that file when copying.
 

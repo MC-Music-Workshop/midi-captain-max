@@ -61,7 +61,7 @@ jobs:
 
       - name: Lint with Ruff
         run: |
-          ruff check firmware/dev/ --ignore=E501,F401,E402
+          ruff check firmware/ tests/ tools/bench/
 
       - name: Check Python syntax
         run: |
@@ -119,6 +119,10 @@ jobs:
           fi
           echo "types.generated.ts is up to date."
           npm run check
+
+      - name: Run Config Editor unit tests
+        working-directory: config-editor
+        run: npm test
 
   test-config-editor-rust:
     name: Test Config Editor (Rust)
@@ -458,13 +462,6 @@ jobs:
         with:
           name: config-editor-dmg
           path: config-editor/src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg
-          retention-days: 90
-
-      - name: Upload app bundle artifact
-        uses: actions/upload-artifact@v7.0.2
-        with:
-          name: config-editor-app
-          path: config-editor/src-tauri/target/universal-apple-darwin/release/bundle/macos/*.app
           retention-days: 90
 
       - name: Upload update archive artifact

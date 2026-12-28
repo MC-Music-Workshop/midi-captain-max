@@ -4,10 +4,10 @@
 
 ### CI (`ci.yml`) — Triggered on branch pushes AND `v*` tag pushes
 
-- Lints with Ruff (ignores E501, F401, E402 for CircuitPython compatibility)
+- Lints with Ruff, on the same paths as `tools/test-all.sh` (rules in `pyproject.toml`)
 - Validates Python syntax + CircuitPython 7.x compatibility guard (greps for banned constructs)
 - Writes `VERSION.txt` into firmware zip from `git describe`
-- Runs pytest suite (`tests/`)
+- Runs pytest suite (`tests/`) and the Config Editor's unit tests (vitest)
 - Builds Config Editor for macOS, Windows, and Linux (Tauri + SvelteKit)
 - Validates all `firmware/dev/config*.json` against `config.schema.json`
 - Checks `types.generated.ts` is up to date

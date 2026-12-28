@@ -10,7 +10,7 @@ This page covers the three ways a button reacts to incoming MIDI. Two related fe
 - A message reaches a button when the **type**, **number** and **channel** all match that button's settings. Channels match exactly — a button on channel 1 ignores the same CC on channel 2.
 - Only buttons on the **active page** react.
 - Receiving is **LED-and-state-only**. An inbound message never makes the pedal send MIDI back, so you can safely wire your host to echo every change to the pedal — no feedback loops.
-- Every message that lands shows briefly on the LCD status line (e.g. `RX CC69=2`), so you can verify your wiring without a MIDI monitor.
+- The button's LED shows that a CC or Note message landed. A program change, or a new value for a CC+ / CC- button, also shows briefly on the LCD status line (e.g. `RX PC5`).
 
 ## Mode 1: State sync
 
@@ -63,7 +63,7 @@ Four buttons, all on CC 69, ON Values 0 / 1 / 2 / 3, all in the same Select Grou
 
 ### Shielding: keep a select group's CC to itself
 
-Once a Select button claims a CC number, plain buttons further down the list are **shielded** from it: a value that matches no ON Value is swallowed rather than being misread as a generic on/off by the above-63 rule. The status line still logs the message; nothing changes state.
+Once a Select button claims a CC number, plain buttons further down the list are **shielded** from it: a value that matches no ON Value is swallowed rather than being misread as a generic on/off by the above-63 rule. Nothing changes state.
 
 Shielding only protects buttons that come **after** the select group in the list. So if a plain button shares a CC with a select group, put the **group first** — otherwise the plain button is simply the first match and flips on values meant for the group.
 

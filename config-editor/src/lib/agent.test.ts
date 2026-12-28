@@ -8,17 +8,26 @@ import type { MidiCaptainConfig } from './types';
 const agentTool = vi.fn();
 vi.mock('./api', () => ({ agentTool: (...args: unknown[]) => agentTool(...args) }));
 
-import { runEditorTool, sendTurn } from './agent';
+import { runEditorTool as run, sendTurn, type TurnEvents } from './agent';
+import { workingOn } from './stores';
 
 function makeConfig(label = 'B0'): MidiCaptainConfig {
   return { device: 'one1', active_page: 0, pages: [{ buttons: [{ label, cc: 20, color: 'green' }] }] };
 }
 
+const confirmRestart = vi.fn(async () => true);
+const runEditorTool = (name: string, input: unknown) => run(name, input, confirmRestart);
+const events = (more: Partial<TurnEvents> = {}): TurnEvents => ({
+  onText: () => {}, onToolStart: () => {}, onTool: () => {}, confirmRestart, ...more,
+});
+
 const label = () => get(formState).config.pages[0].buttons[0].label;
 
 beforeEach(() => {
   agentTool.mockReset();
+  confirmRestart.mockReset().mockResolvedValue(true);
   loadConfig(makeConfig());
+  workingOn.set({ kind: 'file', path: '/configs/gig.json' });
 });
 
 describe('runEditorTool', () => {
@@ -72,7 +81,39 @@ describe('runEditorTool', () => {
       isError: true,
       content: 'Page index 5 is out of range',
     });
-    expect(await runEditorTool('list_devices', {})).toMatchObject({ isError: true });
+    expect(await runEditorTool('get_schema', {})).toMatchObject({ isError: true, content: "Unknown tool 'get_schema'" });
+  });
+
+  it('list_devices says what the editor is working on', async () => {
+    agentTool.mockResolvedValue({ devices: [] });
+    const outcome = await runEditorTool('list_devices', {});
+    expect(JSON.parse(outcome.content)).toEqual({
+      devices: [],
+      open_config: { kind: 'file', name: 'gig.json', unsaved_edits: false },
+    });
+  });
+
+  it('with nothing open, checks the pedal but does not touch the hidden default form', async () => {
+    workingOn.set(null);
+    agentTool.mockResolvedValue({ devices: [] });
+    expect(JSON.parse((await runEditorTool('list_devices', {})).content).open_config).toBeNull();
+    for (const name of ['get_config', 'apply_changes']) {
+      expect(await runEditorTool(name, {})).toMatchObject({ isError: true, applied: false });
+    }
+    await runEditorTool('get_config', { target: '/Volumes/MIDICAPTAIN' }); // the pedal's saved config
+    expect(agentTool).toHaveBeenCalledTimes(2);
+    expect(label()).toBe('B0');
+  });
+
+  it('restart_pedal runs only when the user confirms', async () => {
+    agentTool.mockResolvedValue({ started: true, lines: [] });
+    confirmRestart.mockResolvedValue(false);
+    expect(await runEditorTool('restart_pedal', {})).toMatchObject({ isError: true, content: 'The user declined the restart.' });
+    expect(agentTool).not.toHaveBeenCalled();
+
+    confirmRestart.mockResolvedValue(true);
+    expect(await runEditorTool('restart_pedal', {})).toMatchObject({ isError: false });
+    expect(agentTool).toHaveBeenCalledOnce();
   });
 });
 
@@ -116,18 +157,21 @@ describe('sendTurn', () => {
     const seen: string[] = [];
     const tools: string[] = [];
 
-    await sendTurn(client, history, 'rename switch 1 to FS4', {
+    await sendTurn(client, history, 'rename switch 1 to FS4', events({
       onText: d => seen.push(d),
+      onToolStart: name => tools.push(`${name} starts`),
       onTool: (name, outcome) => tools.push(`${name}:${outcome.applied}`),
-    });
+    }));
 
     expect(label()).toBe('FS4');
     expect(seen).toEqual(['Switch 1 is now FS4.']);
-    expect(tools).toEqual(['apply_changes:true']);
+    expect(tools).toEqual(['apply_changes starts', 'apply_changes:true']);
     expect(history.map(m => m.role)).toEqual(['user', 'assistant', 'user', 'assistant']);
 
-    // The model gets the editor's three tools and the schema in the system prompt.
-    expect((requests[0].tools as Anthropic.Tool[]).map(t => t.name)).toEqual(['get_config', 'validate', 'apply_changes']);
+    // The model gets every tool but get_schema: the schema is in the system prompt.
+    expect((requests[0].tools as Anthropic.Tool[]).map(t => t.name)).toEqual([
+      'list_devices', 'watch_midi', 'restart_pedal', 'read_guide', 'get_config', 'validate', 'apply_changes',
+    ]);
     expect(requests[0].system).toContain('"title":"schema"');
     const result = (requests[1].messages[2].content as Anthropic.ToolResultBlockParam[])[0];
     expect(result).toMatchObject({ type: 'tool_result', tool_use_id: 't1', is_error: false });
@@ -136,7 +180,7 @@ describe('sendTurn', () => {
   it('leaves the conversation untouched when the turn fails', async () => {
     const { client } = fakeClient([{ stop_reason: 'refusal', content: [] }]);
     const history: Anthropic.MessageParam[] = [{ role: 'user', content: 'earlier' }];
-    await expect(sendTurn(client, history, 'x', { onText: () => {}, onTool: () => {} })).rejects.toThrow('declined');
+    await expect(sendTurn(client, history, 'x', events())).rejects.toThrow('declined');
     expect(history).toEqual([{ role: 'user', content: 'earlier' }]);
   });
 
@@ -144,7 +188,21 @@ describe('sendTurn', () => {
     const { client } = fakeClient([
       { stop_reason: 'max_tokens', content: [toolUse('t1', 'apply_changes', { pages: [] })] },
     ]);
-    await expect(sendTurn(client, [], 'x', { onText: () => {}, onTool: () => {} })).rejects.toThrow('cut off');
+    await expect(sendTurn(client, [], 'x', events())).rejects.toThrow('cut off');
     expect(label()).toBe('B0');
+  });
+
+  it('Stop takes effect while a tool is still listening to the pedal', async () => {
+    agentTool.mockImplementation(async (name: string) =>
+      name === 'get_schema' ? { title: 'schema' } : new Promise(() => {}), // never answers
+    );
+    const { client } = fakeClient([
+      { stop_reason: 'tool_use', content: [toolUse('t1', 'watch_midi', { seconds: 30 })] },
+    ]);
+    const abort = new AbortController();
+    const history: Anthropic.MessageParam[] = [];
+    const turn = sendTurn(client, history, 'x', events({ onToolStart: () => queueMicrotask(() => abort.abort()) }), abort.signal);
+    await expect(turn).rejects.toThrow();
+    expect(history).toEqual([]);
   });
 });

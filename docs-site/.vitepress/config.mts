@@ -65,6 +65,7 @@ export default defineConfig({
           { text: 'Inbound MIDI', link: '/inbound-midi' },
           { text: 'Page Control (MIDI-IN)', link: '/page-control' },
           { text: 'MIDI Routing Matrix', link: '/midi-thru' },
+          { text: 'Troubleshooting', link: '/troubleshooting' },
         ],
       },
     ],

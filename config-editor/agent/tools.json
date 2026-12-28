@@ -1,10 +1,72 @@
 [
   {
     "name": "list_devices",
-    "description": "List connected MIDI Captain pedals whose drive is mounted: volume name, path, model (std10, mini6, nano4, duo2, one1) and whether a config.json is present. A pedal in performance mode hides its drive and will not appear.",
+    "description": "Check the connected MIDI Captain pedals. Reads only; the pedal keeps playing. For each pedal with a mounted drive: `name`, `path`, `model` (std10, mini6, nano4, duo2, one1), `firmware` version (null: not MIDI Captain MAX), `circuitpython` version (must be 7.x), `config_errors` in its saved config (null: valid) and `boot_out`, its power-on log. `connected_without_drive` counts pedals on USB that have no drive: performance mode hides it, and factory firmware 5 or later never has one. `bootloader_drive` is set when a pedal is waiting for CircuitPython to be installed.",
     "input_schema": {
       "type": "object",
       "properties": {},
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "watch_midi",
+    "description": "Listen to a pedal for a few seconds and return the lines it prints: `[MIDI TX]` for each message a switch sends, plus encoder, expression, `[PAGE]` and `[HID TX]` lines. When `shows_received_midi` is true, also `[MIDI RX USB]` and `[MIDI RX DIN]` for the CC, note and program change messages that reach the pedal on a port whose → pedal route is on; false means the pedal's firmware is too old to show them. Channels in the lines count from 1. The user must press the switch or send the message while this runs, so tell them exactly what to do before you call it. Works in performance mode. A Python error or `>>>` in the lines means the firmware has stopped.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "target": {
+          "type": "string",
+          "description": "Pedal drive path from list_devices. Omit when only one pedal is connected."
+        },
+        "seconds": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 30,
+          "description": "How long to listen. Default 10."
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "restart_pedal",
+    "description": "Restart a pedal's firmware. It loads the config saved on the pedal, not unsaved edits. Returns what it prints while starting, including `[CONFIG WARN]` lines and errors; `started` is false when it stopped. The pedal sends and receives nothing for several seconds, so only call this after the user agrees.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "target": {
+          "type": "string",
+          "description": "Pedal drive path from list_devices. Omit when only one pedal is connected."
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "read_guide",
+    "description": "Read one page of the user guide: how features behave and what they are called in the Config Editor. `troubleshooting` lists symptoms and checks.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "page": {
+          "type": "string",
+          "enum": [
+            "configs",
+            "hid",
+            "inbound-midi",
+            "installation",
+            "keytimes",
+            "led-styles",
+            "midi-thru",
+            "multiple-messages",
+            "page-control",
+            "troubleshooting"
+          ]
+        }
+      },
+      "required": [
+        "page"
+      ],
       "additionalProperties": false
     }
   },
@@ -47,7 +109,9 @@
           "description": "The complete config object, as returned by get_config."
         }
       },
-      "required": ["config"],
+      "required": [
+        "config"
+      ],
       "additionalProperties": false
     }
   },
@@ -67,13 +131,19 @@
           "items": {
             "type": "object",
             "properties": {
-              "index": { "type": "integer", "minimum": 0 },
+              "index": {
+                "type": "integer",
+                "minimum": 0
+              },
               "page": {
                 "type": "object",
                 "description": "A complete Page object: every button on the page, not only the ones that changed."
               }
             },
-            "required": ["index", "page"],
+            "required": [
+              "index",
+              "page"
+            ],
             "additionalProperties": false
           }
         },

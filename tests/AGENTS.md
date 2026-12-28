@@ -35,6 +35,7 @@ def test_footswitch_1_toggles(boot):
 - `press(i)`, `release(i)`, `tap(i)`, `set(i, pressed)`: change a switch and run one loop pass (`handle_switches`, `flush_cc_step_updates`, `update_pc_flash_timers`).
 - `advance(seconds)`: move the clock and run a loop pass (long-press thresholds, flash expiry). `hold(i, seconds)` is press + advance + release.
 - `receive(msg)`: process an incoming MIDI message, e.g. `pedal.receive(ControlChange(70, 127, channel=0))`.
+- `type(data)`: send bytes to the serial console and run a loop pass, e.g. `pedal.type(b"r")`.
 - `sent()`: USB MIDI sent since the last call, then clears. `leds()`: NeoPixel colors. `serial()`: everything `code.py` printed, boot banner included.
 - `pedal["name"]`: any `code.py` global (`buttons`, `button_states`, `config`, `switch_page`, ...). Assigning `pedal.ns["dispatch_hid"] = fake` swaps a function, since `code.py` looks globals up at call time.
 

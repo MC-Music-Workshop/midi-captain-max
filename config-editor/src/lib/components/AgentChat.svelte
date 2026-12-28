@@ -1,8 +1,10 @@
 <script lang="ts">
   // Assistant panel (#230): describe a change, it edits the open config as
-  // unsaved edits. Non-modal on purpose: the form stays visible and usable so
-  // the user can see what changed, undo it, and save it themselves.
+  // unsaved edits; describe a problem, it checks the pedal. Non-modal on purpose:
+  // the form stays visible and usable so the user can see what changed, undo it,
+  // and save it themselves.
   import { onMount, tick } from 'svelte';
+  import { ask } from '@tauri-apps/plugin-dialog';
   import type Anthropic from '@anthropic-ai/sdk';
   import { createClient, sendTurn, describeError, type ToolOutcome } from '$lib/agent';
   import { agentKeyGet, agentKeySet, agentKeyDelete } from '$lib/api';
@@ -42,6 +44,8 @@
   // Not reactive: the API conversation, including tool calls the panel doesn't show.
   const history: Anthropic.MessageParam[] = [];
   let abort: AbortController | null = null;
+  // Text after a tool call is a new message, not a continuation of the last one.
+  let newMessage = false;
 
   async function storeKey(key: string) {
     apiKey = key;
@@ -96,9 +100,25 @@
 
   function onText(delta: string) {
     const last = entries[entries.length - 1];
-    if (last?.kind === 'assistant') last.text += delta;
+    if (last?.kind === 'assistant' && !newMessage) last.text += delta;
     else entries.push({ kind: 'assistant', text: delta });
+    newMessage = false;
     scrollToEnd();
+  }
+
+  function onToolStart(name: string, input: unknown) {
+    newMessage = true;
+    if (name !== 'watch_midi') return;
+    const seconds = (input as { seconds?: number } | null)?.seconds ?? 10;
+    add({ kind: 'note', text: `Listening to the pedal for ${seconds} seconds. Do it now.` });
+  }
+
+  function confirmRestart() {
+    return ask('Restart the pedal? It sends and receives no MIDI for several seconds, and loads the config saved on it.', {
+      title: 'Restart Pedal',
+      kind: 'warning',
+      okLabel: 'Restart',
+    });
   }
 
   function onTool(name: string, outcome: ToolOutcome) {
@@ -114,7 +134,7 @@
     add({ kind: 'user', text });
     abort = new AbortController();
     try {
-      await sendTurn(createClient(apiKey), history, text, { onText, onTool }, abort.signal);
+      await sendTurn(createClient(apiKey), history, text, { onText, onToolStart, onTool, confirmRestart }, abort.signal);
     } catch (e) {
       add({ kind: 'error', text: describeError(e) });
     } finally {
@@ -149,7 +169,7 @@
       <button class="send-btn" type="submit" disabled={!keyDraft.trim()}>Use this key</button>
       <p class="hint">
         The assistant runs on your own Anthropic API key and you pay for its usage. The key is stored in this
-        computer's keychain. Your config is sent to Anthropic with each request.
+        computer's keychain. Your config, and what the pedal reports when you ask about a problem, are sent to Anthropic.
       </p>
     </form>
   {:else}
@@ -159,6 +179,10 @@
           Describe a change, for example: “Switch 3 toggles CC 52 on channel 1, red when on.” The change appears in
           the editor as unsaved edits for you to review and save.
         </p>
+        <p class="hint">
+          Or describe a problem, for example: “Switch 2 does nothing in my DAW.” The assistant checks the pedal and may
+          ask you to press a switch.
+        </p>
       {/if}
       {#each entries as entry, i (i)}
         <div class="entry {entry.kind}">{entry.text}</div>
@@ -167,11 +191,11 @@
     </div>
 
     <div class="agent-input">
-      <label class="visually-hidden" for="agent-input">Describe a change</label>
+      <label class="visually-hidden" for="agent-input">Describe a change or a problem</label>
       <textarea
         id="agent-input"
         rows="3"
-        placeholder="Describe a change…"
+        placeholder="Describe a change or a problem…"
         bind:value={input}
         onkeydown={handleKeydown}
         disabled={busy}
@@ -194,7 +218,7 @@
     top: 0;
     right: 0;
     bottom: 0;
-    width: min(380px, 90vw);
+    width: min(var(--assistant-width), 90vw);
     display: flex;
     flex-direction: column;
     background: var(--bg-secondary, #2d2d2d);

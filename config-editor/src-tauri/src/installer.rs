@@ -150,7 +150,7 @@ fn parse_circuitpython_version(s: &str) -> Option<(u8, u8, u8)> {
 /// Read `<device_root>/boot_out.txt` and extract the CircuitPython version.
 /// Missing/unreadable/unparseable file returns `None` (preflight then allows
 /// the install — we never block on absence of evidence).
-fn read_device_cp_version(device_root: &Path) -> Option<(u8, u8, u8)> {
+pub(crate) fn read_device_cp_version(device_root: &Path) -> Option<(u8, u8, u8)> {
     let path = device_root.join("boot_out.txt");
     let contents = fs::read_to_string(&path).ok()?;
     parse_circuitpython_version(&contents)
@@ -612,7 +612,7 @@ pub fn install_firmware_from(
 
 /// Read a firmware version from a `VERSION.txt` file in `dir`. Returns the file's
 /// trimmed contents or `None` if the file is missing/unreadable.
-fn read_version_file(dir: &Path) -> Option<String> {
+pub(crate) fn read_version_file(dir: &Path) -> Option<String> {
     fs::read_to_string(dir.join("VERSION.txt"))
         .ok()
         .map(|s| s.trim().to_string())
@@ -630,6 +630,11 @@ pub struct FirmwareVersions {
     pub bundled: String,
 }
 
+/// Version of the firmware bundled in this app build.
+pub(crate) fn bundled_firmware_version(app: &AppHandle) -> Result<String, ConfigError> {
+    Ok(read_version_file(&bundled_firmware_dir(app)?).unwrap_or_else(|| "dev".to_string()))
+}
+
 /// Tauri command: report the installed firmware version on the device and the
 /// version of the bundled firmware this app would install. Used by the UI to
 /// show "OEM" / "v1.x.y → v1.x.z" before the user clicks Install.
@@ -641,11 +646,10 @@ pub fn get_firmware_versions(
     validate_device_path(&device_path)?;
     let device = PathBuf::from(&device_path);
     verify_device_connected(&device)?;
-    let firmware_src = bundled_firmware_dir(&app)?;
 
     Ok(FirmwareVersions {
         device: read_version_file(&device),
-        bundled: read_version_file(&firmware_src).unwrap_or_else(|| "dev".to_string()),
+        bundled: bundled_firmware_version(&app)?,
     })
 }
 

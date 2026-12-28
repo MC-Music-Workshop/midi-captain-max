@@ -4,6 +4,12 @@ import { sveltekit } from "@sveltejs/kit/vite";
 // @ts-expect-error process is a nodejs global
 const host = process.env.TAURI_DEV_HOST;
 
+// Alpha and beta builds show the Assistant (src/lib/features.ts). CI sets
+// MCM_VERSION for every build. A release candidate matches the stable release,
+// so it doesn't.
+// @ts-expect-error process is a nodejs global
+process.env.VITE_MCM_ASSISTANT ??= /-(alpha|beta)/.test(process.env.MCM_VERSION ?? "") ? "1" : "0";
+
 // https://vite.dev/config/
 export default defineConfig(async () => ({
   plugins: [sveltekit()],

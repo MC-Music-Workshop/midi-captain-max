@@ -95,6 +95,21 @@ class FakeMIDI:
         return self.rx.pop(0) if self.rx else None
 
 
+class FakeConsole:
+    """usb_cdc.console stand-in: `pedal.type(b"r")` queues bytes for code.py to read."""
+
+    def __init__(self):
+        self.rx = b""
+
+    @property
+    def in_waiting(self):
+        return len(self.rx)
+
+    def read(self, size=1):
+        out, self.rx = self.rx[:size], self.rx[size:]
+        return out
+
+
 def _midi_modules():
     pkg = types.ModuleType("adafruit_midi")
     pkg.MIDI = FakeMIDI
@@ -159,8 +174,9 @@ class Pedal:
         return out
 
     def loop(self):
-        """One main-loop pass of the button work (switches, deferred repaints, flash timers, LED animations, segment display)."""
+        """One main-loop pass of the button work (console, switches, deferred repaints, flash timers, LED animations, segment display)."""
         with contextlib.redirect_stdout(self._serial):
+            self.ns["poll_console"]()
             self.ns["handle_switches"]()
             self.ns["flush_cc_step_updates"]()
             self.ns["update_pc_flash_timers"]()
@@ -191,6 +207,11 @@ class Pedal:
         self.press(switch)
         self.advance(seconds)
         self.release(switch)
+
+    def type(self, data):
+        """Send bytes to the serial console, as the Config Editor does, and run a loop pass."""
+        self.ns["usb_cdc"].console.rx += data
+        self.loop()
 
     def receive(self, msg):
         """Process one incoming MIDI message as if it arrived on USB."""
@@ -223,6 +244,9 @@ def boot_pedal(cfg, monkeypatch, tmp_path):
     hid = types.ModuleType("usb_hid")
     hid.devices = []
     monkeypatch.setitem(sys.modules, "usb_hid", hid)
+    cdc = types.ModuleType("usb_cdc")
+    cdc.console = FakeConsole()
+    monkeypatch.setitem(sys.modules, "usb_cdc", cdc)
     mc = types.ModuleType("microcontroller")
     mc.nvm = bytearray(1)
     monkeypatch.setitem(sys.modules, "microcontroller", mc)

@@ -15,5 +15,6 @@ Release announcements are on the [News](./news/) page.
 - [Inbound MIDI](./inbound-midi.md) — host-to-device button sync: state mode and select mode
 - [Page Control (MIDI-IN)](./page-control.md) — let an inbound CC jump or step through pages
 - [MIDI Routing Matrix](./midi-thru.md) — routing MIDI between USB, 5-pin DIN and the pedal itself, including ring rigs
+- [Troubleshooting](./troubleshooting.md) — checks to run when the pedal, a switch or an LED doesn't do what you expect
 
 More guides are on the way. For developer documentation, see the [`docs/`](https://github.com/MC-Music-Workshop/midi-captain-max/tree/main/docs) folder in the repo.

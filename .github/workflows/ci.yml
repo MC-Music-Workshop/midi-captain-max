@@ -464,13 +464,6 @@ jobs:
           path: config-editor/src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg
           retention-days: 90
 
-      - name: Upload app bundle artifact
-        uses: actions/upload-artifact@v7.0.2
-        with:
-          name: config-editor-app
-          path: config-editor/src-tauri/target/universal-apple-darwin/release/bundle/macos/*.app
-          retention-days: 90
-
       - name: Upload update archive artifact
         uses: actions/upload-artifact@v7.0.2
         with:

@@ -10,7 +10,6 @@ import type {
 export type { MIDICaptainConfig as MidiCaptainConfig };
 export type { ButtonConfig, ButtonColor };
 export type {
-  StateOverride,
   EncoderConfig,
   EncoderPush,
   ExpressionConfig,
@@ -39,7 +38,6 @@ export type ButtonLike = Omit<ButtonConfig, 'color'> & { color?: ButtonColor };
 export type ButtonMode = NonNullable<ButtonConfig['mode']>;
 export type OffMode = NonNullable<ButtonConfig['off_mode']>;
 export type MessageType = NonNullable<ButtonConfig['type']>;
-export type Polarity = NonNullable<ExpressionConfig['polarity']>;
 export type DeviceType = NonNullable<MIDICaptainConfig['device']>;
 
 // CycleEntryColor includes "off" in addition to the named palette colors. Used by KeytimesEntry.color.
@@ -91,11 +89,6 @@ export interface DetectedDevice {
   path: string;
   config_path: string;
   has_config: boolean;
-}
-
-export interface ConfigError {
-  message: string;
-  details?: string[];
 }
 
 export type InstallPhase = 'planning' | 'copy' | 'skip' | 'delete' | 'manifest' | 'done';

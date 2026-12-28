@@ -254,16 +254,6 @@ pub(crate) fn write_sync(path: &Path, data: &[u8]) -> Result<(), std::io::Error>
     Ok(())
 }
 
-/// Read config from a file path
-#[command]
-pub fn read_config(path: String) -> Result<MidiCaptainConfig, ConfigError> {
-    validate_device_path(&path)?;
-    let contents = fs::read_to_string(&path)?;
-    let value: serde_json::Value = serde_json::from_str(&contents)?;
-    let config: MidiCaptainConfig = serde_json::from_value(migrate_to_pages(value))?;
-    Ok(config)
-}
-
 /// Read raw JSON from a file (for text editor).
 ///
 /// This is the single legacy-aware chokepoint on the editor read path: the raw
@@ -277,30 +267,6 @@ pub fn read_config_raw(path: String) -> Result<String, ConfigError> {
     let migrated = migrate_to_pages(value);
     let pretty = serde_json::to_string_pretty(&migrated)?;
     Ok(pretty)
-}
-
-/// Write config to a file path
-#[command]
-pub fn write_config(path: String, config: MidiCaptainConfig) -> Result<(), ConfigError> {
-    validate_device_path(&path)?;
-    
-    let path_obj = Path::new(&path);
-    
-    // Verify volume is still mounted
-    verify_device_connected(path_obj)?;
-    
-    // Validate before writing
-    if let Err(errors) = config.validate() {
-        return Err(ConfigError {
-            message: "Validation failed".to_string(),
-            details: Some(errors),
-        });
-    }
-
-    let json = serde_json::to_string_pretty(&config)?;
-    write_sync(path_obj, json.as_bytes())?;
-
-    Ok(())
 }
 
 /// Write raw JSON to a file (from text editor)
@@ -335,12 +301,6 @@ pub(crate) fn validate_config_json(json: &str) -> Result<(), ConfigError> {
     }
 
     Ok(())
-}
-
-/// Validate JSON without writing
-#[command]
-pub fn validate_config(json: String) -> Result<(), ConfigError> {
-    validate_config_json(&json)
 }
 
 /// Adafruit USB Vendor ID — all MIDI Captain devices use Adafruit CircuitPython boards

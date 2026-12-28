@@ -658,6 +658,20 @@ jobs:
         with:
           semver: ${{ needs.lint.outputs.semver }}
 
+      - name: Download AppImage tools
+        run: |
+          # Tauri's bundler downloads these without retrying, so one server error or lost
+          # connection failed the build. It skips the ones it finds in this folder.
+          mkdir -p ~/.cache/tauri
+          cd ~/.cache/tauri
+          ARCH=$(uname -m)
+          curl -fsSL --fail-early --remote-name-all --retry 5 --retry-all-errors --max-time 120 \
+            "https://github.com/tauri-apps/binary-releases/releases/download/apprun-old/AppRun-$ARCH" \
+            "https://github.com/tauri-apps/binary-releases/releases/download/linuxdeploy/linuxdeploy-$ARCH.AppImage" \
+            https://raw.githubusercontent.com/tauri-apps/linuxdeploy-plugin-gtk/master/linuxdeploy-plugin-gtk.sh \
+            https://raw.githubusercontent.com/tauri-apps/linuxdeploy-plugin-gstreamer/master/linuxdeploy-plugin-gstreamer.sh
+          chmod +x ./*
+
       - name: Build Tauri app (AppImage + deb)
         env:
           # Run the bundler's linuxdeploy AppImage by extraction instead of via

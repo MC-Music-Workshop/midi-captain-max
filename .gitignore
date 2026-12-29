@@ -4,6 +4,9 @@
 # VS Code
 .vscode/
 
+# Claude Code: your own settings
+.claude/settings.local.json
+
 # Python
 __pycache__/
 *.pyc

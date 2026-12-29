@@ -14,6 +14,12 @@ A **●** next to the name means what you're working on doesn't have your latest
 
 **Loading** changes what you're working on. **Saving** never does, except the first save of a new config, which becomes the file or device you saved it to.
 
+## Config name and version
+
+**Device Settings** has a **Config Name** and a **Config Version**. Both are saved inside the config, so they stay with it when you rename the file or save it to a device, and the header shows them. The version is yours to set; the editor never changes it.
+
+A config file with no name gets its file name as its name when you open it. A new config gets one the first time you save it to a file.
+
 ## Buttons
 
 | Button | What it does |

@@ -587,6 +587,11 @@ pub struct Page {
 /// Complete MIDI Captain configuration
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct MidiCaptainConfig {
+    /// The config's name and its own version, both typed by the user. Editor-only.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub version: Option<String>,
     #[serde(default)]
     pub device: DeviceType,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -655,6 +660,12 @@ impl MidiCaptainConfig {
     /// Validate the configuration
     pub fn validate(&self) -> Result<(), Vec<String>> {
         let mut errors = Vec::new();
+
+        for (label, value, max) in [("name", &self.name, 40), ("version", &self.version, 16)] {
+            if value.as_ref().is_some_and(|v| v.chars().count() > max) {
+                errors.push(format!("Config {label} exceeds {max} characters"));
+            }
+        }
 
         // Validate global channel (0-15 internally, display as 1-16)
         if let Some(ch) = self.global_channel {
@@ -1675,6 +1686,7 @@ mod tests {
 
     fn _std10_minimal() -> MidiCaptainConfig {
         MidiCaptainConfig {
+            name: None, version: None,
             device: DeviceType::Std10, global_channel: None, usb_drive_name: None,
             dev_mode: None, midi_thru_usb_to_din: None, midi_thru_din_to_usb: None,
             midi_thru_din_to_din: None, midi_thru_usb_to_usb: None,
@@ -1693,6 +1705,17 @@ mod tests {
             long_press_threshold_ms: None,
             page_control: None,
         }
+    }
+
+    #[test]
+    fn test_validate_config_name_and_version_length() {
+        let mut cfg = _std10_minimal();
+        cfg.name = Some("é".repeat(40));
+        cfg.version = Some("1".repeat(16));
+        assert!(cfg.validate().is_ok());
+        cfg.name = Some("n".repeat(41));
+        cfg.version = Some("1".repeat(17));
+        assert_eq!(cfg.validate().unwrap_err().len(), 2);
     }
 
     #[test]

@@ -1,7 +1,7 @@
 // What the editor is working on, and what each button does about it (#36).
 // The rules live here as pure functions so the button table in
 // docs/plans/2026-09-29-issue-36-saved-configs.md can be tested row by row.
-import type { DetectedDevice } from './types';
+import type { DetectedDevice, MidiCaptainConfig } from './types';
 
 export type WorkingOn =
   | { kind: 'device'; device: DetectedDevice } // loaded from a device
@@ -52,6 +52,22 @@ export function afterSaveToFileAs(working: WorkingOn, path: string): SaveOutcome
 
 export function fileName(path: string): string {
   return path.split(/[\\/]/).pop() || path;
+}
+
+/** Name for a config that has none: its file name without `.json`, cut to the schema's 40 characters. */
+export function nameFromPath(path: string): string {
+  return Array.from(fileName(path).replace(/\.json$/i, '')).slice(0, 40).join('');
+}
+
+/** "Lead Rig v3" from the config's name and version; '' when it has neither. */
+export function configTitle({ name, version }: Pick<MidiCaptainConfig, 'name' | 'version'>): string {
+  return [name, version && `v${version.replace(/^v/i, '')}`].filter(Boolean).join(' ');
+}
+
+/** File name to suggest for a config that isn't a file yet. */
+export function suggestedFileName(cfg: MidiCaptainConfig): string {
+  const title = configTitle(cfg).replace(/[\\/:*?"<>|]/g, '-');
+  return `${title || cfg.device || 'config'}.json`;
 }
 
 export function workingOnLabel(working: WorkingOn | null): string {

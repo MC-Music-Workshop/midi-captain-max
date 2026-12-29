@@ -23,6 +23,10 @@
     updateField('usb_drive_name', raw || undefined);
   }
 
+  function handleTextChange(field: 'name' | 'version', e: Event) {
+    updateField(field, (e.target as HTMLInputElement).value.trim() || undefined);
+  }
+
   function handleDevModeChange(e: Event) {
     const target = e.target as HTMLInputElement;
     updateField('dev_mode', target.checked);
@@ -37,6 +41,30 @@
 
 <Accordion title="Device Settings">
   <div class="device-section">
+    <div class="field-group">
+      <label for="config-name">Config Name:</label>
+      <input
+        id="config-name"
+        type="text"
+        class="text-input"
+        value={$config.name ?? ''}
+        onchange={(e) => handleTextChange('name', e)}
+        maxlength="40"
+      />
+      <label for="config-version">Config Version:</label>
+      <input
+        id="config-version"
+        type="text"
+        class="text-input version-input"
+        value={$config.version ?? ''}
+        onchange={(e) => handleTextChange('version', e)}
+        maxlength="16"
+      />
+      <p class="help-text">
+        Saved inside the config, so they stay with it on the device and when you rename the file.
+      </p>
+    </div>
+
     <div class="field-group">
       <label for="device-type">Device Type:</label>
       <select 
@@ -163,6 +191,20 @@
     border: 1px solid var(--border-color, #ccc);
     border-radius: 4px;
     font-size: 0.875rem;
+  }
+
+  .text-input {
+    padding: 0.5rem;
+    border: 1px solid var(--border-color, #ccc);
+    border-radius: 4px;
+    font-size: 0.875rem;
+    background: var(--bg-primary, white);
+    color: var(--text-primary, inherit);
+    max-width: 300px;
+  }
+
+  .version-input {
+    max-width: 150px;
   }
 
   .usb-drive-name-input {

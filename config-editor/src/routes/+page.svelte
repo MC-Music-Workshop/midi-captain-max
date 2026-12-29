@@ -17,6 +17,7 @@
   import { firmwareSync, needsFirmwareNotice } from '$lib/firmwareSync';
   import {
     buttonStates, afterSaveToDevice, afterSaveToFileAs, fileName, workingOnLabel,
+    nameFromPath, configTitle, suggestedFileName,
     type WorkingOn
   } from '$lib/workingOn';
   import DeviceTypePicker from '$lib/components/DeviceTypePicker.svelte';
@@ -32,7 +33,7 @@
 import PageControlSection from '$lib/components/PageControlSection.svelte';
   import FirmwareInstaller from '$lib/components/FirmwareInstaller.svelte';
   import ReflashCircuitPython from '$lib/components/ReflashCircuitPython.svelte';
-  import { loadConfig, validate, normalizeConfig, markSaved, isDirty, config, currentPage } from '$lib/formStore';
+  import { loadConfig, updateField, validate, normalizeConfig, markSaved, isDirty, config, currentPage } from '$lib/formStore';
   import { validateAllPages } from '$lib/validation';
   import { checkForUpdate, installUpdate } from '$lib/api';
   import type { UpdateInfo } from '$lib/types';
@@ -279,7 +280,9 @@ import PageControlSection from '$lib/components/PageControlSection.svelte';
   });
 
   function applyLoaded(configRaw: string, working: WorkingOn, status: string) {
-    loadConfig(JSON.parse(configRaw));
+    const cfg = JSON.parse(configRaw);
+    if (working.kind === 'file') cfg.name ||= nameFromPath(working.path);
+    loadConfig(cfg);
     $currentConfigRaw = configRaw;
     $workingOn = working;
     $validationErrors = [];
@@ -471,16 +474,20 @@ import PageControlSection from '$lib/components/PageControlSection.svelte';
   async function saveToFileAs() {
     const working = $workingOn;
     if (!working) return;
-    const json = await prepareSave();
+    let json = await prepareSave();
     if (json === null) return;
     try {
       const dir = await configsDir();
       const path = await save({
         title: 'Save config to file',
-        defaultPath: working.kind === 'file' ? working.path : `${dir}/${get(config).device ?? 'config'}.json`,
+        defaultPath: working.kind === 'file' ? working.path : `${dir}/${suggestedFileName(get(config))}`,
         filters: [{ name: 'MIDI Captain config', extensions: ['json'] }],
       });
       if (!path) return; // cancelled
+      if (working.kind === 'new' && !get(config).name) {
+        updateField('name', nameFromPath(path));
+        json = (await prepareSave())!;
+      }
       await saveConfigFile(path, json);
       const outcome = afterSaveToFileAs(working, path);
       $workingOn = outcome.working;
@@ -586,9 +593,11 @@ import PageControlSection from '$lib/components/PageControlSection.svelte';
       </label>
     </div>
     {#if $workingOn}
+      {@const title = configTitle($config)}
       <div class="working-on" title="What you're working on">
         <span class="working-on-kind">{$workingOn.kind === 'device' ? 'Device' : $workingOn.kind === 'file' ? 'File' : ''}</span>
         <strong>{workingOnLabel($workingOn)}</strong>
+        {#if `${title}.json` !== workingOnLabel($workingOn)}<span class="working-on-kind">{title}</span>{/if}
         {#if $isDirty}<span class="dot" title="Unsaved edits" aria-label="Unsaved edits">●</span>{/if}
       </div>
     {/if}

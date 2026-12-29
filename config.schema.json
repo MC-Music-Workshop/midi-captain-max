@@ -6,6 +6,16 @@
   "type": "object",
   "required": ["pages"],
   "properties": {
+    "name": {
+      "type": "string",
+      "maxLength": 40,
+      "description": "The config's name, for the editor and config file. Stays with the config when its file is renamed or it's saved to a device. Not used by the firmware."
+    },
+    "version": {
+      "type": "string",
+      "maxLength": 16,
+      "description": "The config's own version, as typed by the user (\"3\", \"1.2\"). Not the firmware or editor version. Not used by the firmware."
+    },
     "device": {
       "type": "string",
       "enum": ["std10", "mini6", "nano4", "duo2", "one1"],
